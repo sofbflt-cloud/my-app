@@ -1421,7 +1421,6 @@ class MainActivity : Activity() {
             val bitmap=contentResolver.openInputStream(uri)?.use {
                 BitmapFactory.decodeStream(it,null,options)
             } ?: return
-            photoStampBitmap=bitmap
 
             val stamp=ImageView(this).apply {
                 setImageBitmap(bitmap)
