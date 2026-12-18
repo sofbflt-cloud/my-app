@@ -1068,22 +1068,48 @@ class MainActivity : Activity() {
 
     private fun showPaperStudio() {
         val p=studioPanel()
-        p.addView(section("PAPER COLLECTION"))
+        p.addView(section("PAPER"))
         papers.forEachIndexed { i,item ->
-            p.addView(choiceRow(item.name,i==selectedPaper) { selectedPaper=i; applyAppearance() })
+            p.addView(choiceRow(item.name,i==selectedPaper) {
+                selectedPaper=i
+                applyAppearance()
+            })
         }
-        p.addView(section("PAGE FINISH"))
-        p.addView(toggleRow("Curved paper",curvedPaper) { curvedPaper=it; applyAppearance() })
-        p.addView(toggleRow("Ruled paper",ruledPaper) { ruledPaper=it; applyAppearance() })
-        p.addView(toggleRow("Embossed paper mark",embossedMark) { embossedMark=it; applyAppearance() })
-        p.addView(section("CURVED PAGE EDGE"))
-        p.addView(seekRow("Top corner roundness",18,82,paperCurve) { paperCurve=it; applyAppearance() })
+        p.addView(section("PAGE"))
+        p.addView(toggleRow("Curved sheet",curvedPaper) {
+            curvedPaper=it
+            applyAppearance()
+        })
+        p.addView(toggleRow("Ruled lines",ruledPaper) {
+            ruledPaper=it
+            applyAppearance()
+        })
+        p.addView(toggleRow("Embossed letterhead",embossedMark) {
+            embossedMark=it
+            applyAppearance()
+        })
         p.addView(section("TYPE SIZE"))
-        p.addView(seekRow("Type size",14,30,fontSize) { fontSize=it; editor.textSize=it.toFloat(); persistSettings() })
-        p.addView(section("MARGINS"))
-        p.addView(seekRow("Writing margin",14,50,marginSize) { marginSize=it; editor.setPadding(dp(it),dp(30),dp(it),dp(145)); persistSettings() })
+        listOf("Small" to 16,"Regular" to 19,"Large" to 22,"Larger" to 26).forEach { (name,size) ->
+            p.addView(choiceRow(name,fontSize==size) {
+                fontSize=size
+                editor.textSize=size.toFloat()
+                persistSettings()
+            })
+        }
+        p.addView(section("PAGE MARGINS"))
+        p.addView(choiceRow("Wide",marginSize>=28) {
+            marginSize=36
+            editor.setPadding(dp(marginSize),dp(36),dp(marginSize),editor.paddingBottom)
+            persistSettings()
+        })
+        p.addView(choiceRow("Narrow",marginSize<28) {
+            marginSize=18
+            editor.setPadding(dp(marginSize),dp(36),dp(marginSize),editor.paddingBottom)
+            persistSettings()
+        })
         showPanel("Paper & page",p)
     }
+
     private fun showRibbonStudio() {
         val p=studioPanel(); p.addView(section("RIBBON CHARACTER"))
         inkNames.forEachIndexed { i,n -> p.addView(choiceRow(n,i==selectedInk) { selectedInk=i; overrideInk=null; applyAppearance() }) }
@@ -1098,52 +1124,115 @@ class MainActivity : Activity() {
         showPanel("Ribbon & ink",p)
     }
     private fun showCapsuleStudio() {
-        val p=studioPanel(); p.addView(section("CAPSULE"))
-        capsuleNames.forEachIndexed { i,n -> p.addView(choiceRow(n,i==selectedCapsule) { selectedCapsule=i; applyAppearance() }) }
-        p.addView(section("RAIL FINISH"))
-        railNames.forEachIndexed { i,n -> p.addView(choiceRow(n,i==selectedRail) { selectedRail=i; applyAppearance() }) }
-        p.addView(section("MECHANISM SHAPE"))
-        p.addView(seekRow("Capsule width",66,118,railCapsuleWidth) { railCapsuleWidth=it; applyAppearance() })
-        p.addView(seekRow("Capsule height",26,48,railCapsuleHeight) { railCapsuleHeight=it; applyAppearance() })
-        p.addView(seekRow("Rail thickness",3,14,railThickness) { railThickness=it; applyAppearance() })
-        p.addView(section("MOVEMENT"))
-        p.addView(toggleRow("Follow the writing cursor",railFollowsCaret) { railFollowsCaret=it; persistSettings() })
-        p.addView(seekRow("Vertical rail position",-180,0,railOffsetY.toInt()) {
-            railOffsetY=it.toFloat(); applyRailTranslation(); persistSettings()
+        val p=studioPanel()
+        p.addView(section("YOUR CAPSULE"))
+        capsuleNames.forEachIndexed { i,name ->
+            p.addView(choiceRow(name,i==selectedCapsule) {
+                selectedCapsule=i
+                applyAppearance()
+            })
+        }
+        p.addView(section("RAIL MATERIAL"))
+        railNames.forEachIndexed { i,name ->
+            p.addView(choiceRow(name,i==selectedRail) {
+                selectedRail=i
+                applyAppearance()
+            })
+        }
+        p.addView(section("FOLLOW THE WORDS"))
+        p.addView(toggleRow("Follow the writing cursor",railFollowsCaret) {
+            railFollowsCaret=it
+            persistSettings()
         })
-        p.addView(choiceRow("Reset mechanism position",false) {
-            railOffsetY=0f; railView.progress=.5f; railFollowsCaret=true
-            applyRailTranslation(); applyAppearance()
+        p.addView(section("LITTLE CHARM"))
+        p.addView(toggleRow("Hang a charm from the capsule",showCharm) {
+            showCharm=it
+            applyAppearance()
         })
-        p.addView(toggleRow("Hang a little charm",showCharm) { showCharm=it; applyAppearance() })
         showPanel("Capsule & rail",p)
     }
+
     private fun showLampStudio() {
-        val p=studioPanel(); p.addView(section("NIGHT WRITING"))
-        p.addView(toggleRow("Lamp on",lampOn) { lampOn=it; applyAppearance() })
-        p.addView(section("WARMTH"))
-        p.addView(seekRow("Warm / cool",0,100,lampWarmth) { lampWarmth=it; applyAppearance() })
-        p.addView(section("INTENSITY"))
-        p.addView(seekRow("Beam strength",0,100,lampIntensity) { lampIntensity=it; applyAppearance() })
-        p.addView(label("Long-press the capsule on the page to toggle night writing.",11f,Color.GRAY))
-        showPanel("Lamp & night writing",p)
+        val p=studioPanel()
+        p.addView(section("NIGHT WRITING"))
+        p.addView(toggleRow("Lamp on",lampOn) {
+            lampOn=it
+            applyAppearance()
+        })
+        p.addView(section("LIGHT"))
+        p.addView(seekRow("Warmth",0,100,lampWarmth) {
+            lampWarmth=it
+            applyAppearance()
+        })
+        p.addView(seekRow("Intensity",0,100,lampIntensity) {
+            lampIntensity=it
+            applyAppearance()
+        })
+        p.addView(seekRow("Beam width",28,100,lampBeamWidth) {
+            lampBeamWidth=it
+            applyAppearance()
+        })
+        p.addView(label("Hold the capsule to switch the lamp on or off.",11f,Color.GRAY))
+        showPanel("Night light",p)
     }
+
     private fun showSoundStudio() {
         val p=studioPanel()
-        p.addView(toggleRow("Mechanical key sounds",soundOn) { soundOn=it; persistSettings() })
-        p.addView(label("Soft key sounds accompany your typing. System volume still applies.",12f,Color.GRAY))
-        p.addView(section("CORRECTIONS"))
-        p.addView(toggleRow("Cross out deleted letters instead of erasing",correctionCrossOut) {
-            correctionCrossOut=it; pendingDeletedText=""; persistSettings()
+        p.addView(section("TYPEWRITER SOUND"))
+        p.addView(toggleRow("Mechanical key sounds",soundOn) {
+            soundOn=it
+            persistSettings()
         })
-        showPanel("Sound & typing",p)
+        listOf("Soft","Classic","Heavy").forEachIndexed { i,name ->
+            p.addView(choiceRow(name,selectedSoundProfile==i) {
+                selectedSoundProfile=i
+                persistSettings()
+                soundEngine?.playKey(selectedSoundProfile,.85f)
+            })
+        }
+        p.addView(toggleRow("Return bell",bellEnabled) {
+            bellEnabled=it
+            persistSettings()
+            if(it) soundEngine?.playReturn(selectedSoundProfile,true)
+        })
+        p.addView(section("CORRECTIONS"))
+        p.addView(toggleRow("Keep deleted letters crossed out",correctionCrossOut) {
+            correctionCrossOut=it
+            pendingDeletedText=""
+            persistSettings()
+        })
+        showPanel("Sound & touch",p)
     }
+
     private fun showDecorStudio() {
         val p=studioPanel()
-        p.addView(toggleRow("Emboss a small paper mark",embossedMark) { embossedMark=it; applyAppearance() })
-        p.addView(toggleRow("Show rail charm",showCharm) { showCharm=it; applyAppearance() })
-        showPanel("Marks & charms",p)
+        p.addView(section("PAPER GARDEN"))
+        p.addView(toggleRow("Show a garden in the margins",gardenEnabled) {
+            gardenEnabled=it
+            applyAppearance()
+        })
+        listOf("Ivy","Violets","Daisies","Wildflowers").forEachIndexed { i,name ->
+            p.addView(choiceRow(name,gardenStyle==i) {
+                gardenStyle=i
+                gardenEnabled=true
+                applyAppearance()
+            })
+        }
+        p.addView(section("PHOTO STAMP"))
+        p.addView(choiceRow("Choose a photo",false) { pickPhotoStamp() })
+        p.addView(choiceRow("Remove photo stamp",false) { clearPhotoStamp() })
+        p.addView(section("LETTER DETAILS"))
+        p.addView(toggleRow("Emboss a paper mark",embossedMark) {
+            embossedMark=it
+            applyAppearance()
+        })
+        p.addView(toggleRow("Hang a charm from the rail",showCharm) {
+            showCharm=it
+            applyAppearance()
+        })
+        showPanel("Garden & keepsakes",p)
     }
+
     private fun showSettingsSearch() {
         val p=studioPanel()
         val input=EditText(this).apply { hint="Search settings"; setSingleLine(true); textSize=14f }
@@ -1176,6 +1265,9 @@ class MainActivity : Activity() {
         paperView.lampOn = lampOn
         paperView.lampWarmth = lampWarmth
         paperView.lampIntensity = lampIntensity
+        paperView.lampBeamWidth = lampBeamWidth
+        paperView.gardenEnabled = gardenEnabled
+        paperView.gardenStyle = gardenStyle
         val ink = overrideInk ?: inkColors[selectedInk]
         paperView.inkColor = ink
         editor.setTextColor(darken(ink,inkDarkness))
@@ -1230,16 +1322,67 @@ class MainActivity : Activity() {
     }
 
     private fun playKey() {
-        val t=now(); if(t-lastSoundAt<48L) return; lastSoundAt=t
-        try { tone?.startTone(ToneGenerator.TONE_PROP_BEEP,16) } catch (_:Exception) { }
+        soundEngine?.playKey(selectedSoundProfile)
     }
     private fun shareNote() {
+        val panel=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(6),dp(6),dp(6),dp(8))
+        }
+        lateinit var sheet: android.app.Dialog
+        panel.addView(pill("Share as text") {
+            sheet.dismiss()
+            shareTextNote()
+        },LinearLayout.LayoutParams(-1,dp(44)).apply { bottomMargin=dp(8) })
+        panel.addView(pill("Share the page as an image") {
+            sheet.dismiss()
+            sharePageImage()
+        },LinearLayout.LayoutParams(-1,dp(44)).apply { bottomMargin=dp(8) })
+        panel.addView(pill("Export print-ready PDF") {
+            sheet.dismiss()
+            choosePdfSize()
+        },LinearLayout.LayoutParams(-1,dp(44)))
+        sheet=showBottomSheet("Share letter",panel,.34f)
+    }
+
+    private fun shareTextNote() {
         val body=editor.text.toString()
-        if(body.isBlank()) { toast("Write something first"); return }
+        if(body.isBlank()) {
+            toast("Write something first")
+            return
+        }
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-            type="text/plain"; putExtra(Intent.EXTRA_SUBJECT,"Paper & Ink"); putExtra(Intent.EXTRA_TEXT,body)
+            type="text/plain"
+            putExtra(Intent.EXTRA_SUBJECT,"Paper & Ink")
+            putExtra(Intent.EXTRA_TEXT,body)
         },"Share your letter"))
     }
+
+    private fun sharePageImage() {
+        if(stage.width<=0 || stage.height<=0) {
+            toast("The page is not ready yet")
+            return
+        }
+        try {
+            val bitmap=Bitmap.createBitmap(stage.width,stage.height,Bitmap.Config.ARGB_8888)
+            stage.draw(Canvas(bitmap))
+            val directory=File(cacheDir,"shared-pages").apply { mkdirs() }
+            val file=File(directory,"paper-ink-\${now()}.png")
+            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
+            bitmap.recycle()
+            val contentUri=FileProvider.getUriForFile(this,"\$packageName.fileprovider",file)
+            val intent=Intent(Intent.ACTION_SEND).apply {
+                type="image/png"
+                putExtra(Intent.EXTRA_STREAM,contentUri)
+                clipData=ClipData.newUri(contentResolver,"Paper & Ink page",contentUri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent,"Share your page"))
+        } catch(e:Exception) {
+            toast("Could not create page image: "+(e.message ?: "unknown error"))
+        }
+    }
+
     private fun showBackupMenu() {
         val items=arrayOf("Export full backup (JSON)","Restore from backup (JSON)","Export this letter as TXT","Print-ready PDF")
         AlertDialog.Builder(this).setTitle("Backup & export").setItems(items) { _,i ->
