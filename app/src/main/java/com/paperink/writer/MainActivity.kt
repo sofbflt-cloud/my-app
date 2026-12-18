@@ -1238,7 +1238,82 @@ class MainActivity : Activity() {
         "The person I want to thank is…",
         "I feel most like myself when…",
         "A memory worth keeping in a small box…",
-        "The next chapter of my life might begin with…"
+        "The next chapter of my life might begin with…",
+        "The first page of this notebook smells like…",
+        "I heard a voice calling from the other side of the garden.",
+        "The old photograph had a date, but no names.",
+        "There was a blue door at the end of the corridor.",
+        "I kept the ticket because it reminded me of…",
+        "The rain arrived just as we finished talking.",
+        "A sentence I would like to hear today is…",
+        "I never noticed how many shades of green there are.",
+        "The quietest place I know is…",
+        "I started collecting moments when…",
+        "A letter from the future might begin like this…",
+        "The window was open, and somewhere a radio played.",
+        "The little shop on the corner always smelled of…",
+        "If I could keep one hour from today, it would be…",
+        "I found a map folded inside a coat pocket.",
+        "Someone had left a flower between the pages.",
+        "The sky changed colour before anyone noticed.",
+        "There is a familiar road I have not walked in years.",
+        "A tiny detail that made me smile today…",
+        "I would like to learn the history of…",
+        "The most comforting sound in my home is…",
+        "A meal that tastes like a memory is…",
+        "I remember the first time I understood…",
+        "A small adventure can begin with…",
+        "The lamp made a warm circle on the desk.",
+        "I saved this scrap of paper because…",
+        "The best conversations begin with…",
+        "One thing I would tell my younger self…",
+        "A place that feels like a deep breath…",
+        "The morning began with an unexpected message.",
+        "I wonder what the trees have seen from here.",
+        "A kind gesture I still remember…",
+        "The object I would rescue from my desk is…",
+        "There is a song I associate with this street.",
+        "I wish more people knew that…",
+        "A moment I would like to photograph in words…",
+        "The first thing I noticed when I arrived was…",
+        "A tradition I hope never disappears…",
+        "I have a soft spot for places that…",
+        "The most useful thing I learned this year…",
+        "A colour that belongs to a person I know…",
+        "The letter sat unopened beside the lamp.",
+        "The door clicked shut, but the footsteps continued.",
+        "At sunrise, the whole street seemed unfamiliar.",
+        "I found a second message written beneath the first.",
+        "The clock stopped, yet the room kept changing.",
+        "A parcel arrived with no return address.",
+        "The garden gate was open for the first time.",
+        "The last train carried a single forgotten suitcase.",
+        "A stranger left a drawing on the table.",
+        "The handwriting looked familiar, but the words did not.",
+        "I turned the page and found a pressed leaf.",
+        "The tiny bell rang whenever the wind changed.",
+        "Behind the curtain was a view I had never seen.",
+        "The notebook belonged to someone who loved maps.",
+        "A small light appeared in the empty house.",
+        "The envelope was sealed with a paper flower.",
+        "The path ended at a bench facing the sea.",
+        "I found a list of names with one name missing.",
+        "The first snowfall covered every footprint.",
+        "A postcard arrived many years after it was sent.",
+        "The key fitted a drawer nobody remembered.",
+        "The typewriter ribbon held a message in faded ink.",
+        "I woke to the sound of pages turning.",
+        "There was one chair left beside the window.",
+        "The photograph showed a place that no longer existed.",
+        "A parcel of seeds came with a handwritten note.",
+        "The old station clock was five minutes ahead.",
+        "I opened the music box and heard a familiar tune.",
+        "The village had a rule about leaving lamps lit.",
+        "A paper boat drifted into the quiet harbour.",
+        "The bookshop owner knew exactly which story I needed.",
+        "I found my own handwriting in a book I had never read.",
+        "The afternoon light made the dust look like gold.",
+        "A path of small stones led to the greenhouse."
     )
 
     private fun showWritingPrompts() {
@@ -2335,8 +2410,15 @@ class MainActivity : Activity() {
             "Export this letter as TXT",
             "Print-ready PDF"
         )
-        if(recoveryFile.exists()) items.add("Export preserved note recovery")
-        if(dividerRecovery.exists()) items.add("Export preserved divider recovery")
+        val noteRecoveryIndex=if(recoveryFile.exists()) {
+            items.add("Export preserved note recovery")
+            items.lastIndex
+        } else -1
+        val dividerRecoveryIndex=if(dividerRecovery.exists()) {
+            items.add("Export preserved divider recovery")
+            items.lastIndex
+        } else -1
+
         AlertDialog.Builder(this).setTitle("Backup & export").setItems(items.toTypedArray()) { _,i ->
             when(i) {
                 0 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -2354,14 +2436,14 @@ class MainActivity : Activity() {
                     putExtra(Intent.EXTRA_TITLE,"letter.txt")
                 },reqTextOut)
                 3 -> choosePdfSize()
-                4 -> if(recoveryFile.exists()) {
+                noteRecoveryIndex -> if(recoveryFile.exists()) {
                     startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type="application/json"
                         putExtra(Intent.EXTRA_TITLE,"paper-ink-notes-recovery.json")
                     },reqRecoveryOut)
                 }
-                5 -> if(dividerRecovery.exists()) {
+                dividerRecoveryIndex -> if(dividerRecovery.exists()) {
                     startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type="application/json"
@@ -2371,6 +2453,7 @@ class MainActivity : Activity() {
             }
         }.setNegativeButton("Cancel",null).show()
     }
+
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
         if(resultCode!=Activity.RESULT_OK) return
