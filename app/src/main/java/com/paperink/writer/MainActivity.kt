@@ -507,7 +507,7 @@ class MainActivity : Activity() {
 
         // Each ribbon has its own character: Clean is even, while Fresh,
         // Seasoned and Worn retain increasingly visible ink variation.
-        val base=if(lampOn) Color.rgb(255,226,174)
+        val base=if(lampOn) lampInkColor()
             else darken(overrideInk ?: inkColors[selectedInk],inkDarkness)
         val red=Color.red(base)
         val green=Color.green(base)
@@ -1755,6 +1755,18 @@ class MainActivity : Activity() {
         showPanel("Find a setting",p)
     }
 
+    private fun lampInkColor():Int = when(lampTint) {
+        1 -> Color.rgb(255,218,227)
+        2 -> Color.rgb(224,241,211)
+        else -> Color.rgb(222,233,255)
+    }
+
+    private fun lampGlowColor():Int = when(lampTint) {
+        1 -> Color.argb(175,255,164,190)
+        2 -> Color.argb(175,177,220,160)
+        else -> Color.argb(175,169,202,255)
+    }
+
     private fun applyAppearance() {
         if(!::root.isInitialized || !::editor.isInitialized) return
         val paper = papers[selectedPaper]
@@ -1777,8 +1789,8 @@ class MainActivity : Activity() {
         paperView.paperMarkGlyph = paperMarkGlyphs[selectedPaperMark]
         val ink = overrideInk ?: inkColors[selectedInk]
         paperView.inkColor = ink
-        editor.setTextColor(if(lampOn) Color.rgb(255,226,174) else darken(ink,inkDarkness))
-        if(lampOn) editor.setShadowLayer(dp(5).toFloat(),0f,0f,Color.argb(175,255,207,135))
+        editor.setTextColor(if(lampOn) lampInkColor() else darken(ink,inkDarkness))
+        if(lampOn) editor.setShadowLayer(dp(5).toFloat(),0f,0f,lampGlowColor())
         else editor.setShadowLayer(0f,0f,0f,Color.TRANSPARENT)
         applyInkCharacterStyles(editor.text)
         editor.textSize = fontSize.toFloat()
@@ -2736,7 +2748,9 @@ class MainActivity : Activity() {
         pendingSave = null
         activeNote()?.let { it.text=editor.text.toString(); it.updatedAt=now() }
         persistNotes(); persistSettings()
-        scheduleWidgetUpdate(0L)
+        widgetUpdateTask?.let { widgetUpdateHandler.removeCallbacks(it) }
+        widgetUpdateTask=null
+        runCatching { DeskWidgetProvider.updateAll(this) }
         super.onPause()
     }
     override fun onDestroy() {
@@ -3376,9 +3390,10 @@ private class TypewriterView(context:Context):View(context) {
 
 
     override fun onDetachedFromWindow() {
-        strikeAnimator?.cancel()
-        strikeAnimator=null
         queuedStrikes=0
+        val animator=strikeAnimator
+        strikeAnimator=null
+        animator?.cancel()
         hammerAngle=0f
         super.onDetachedFromWindow()
     }
