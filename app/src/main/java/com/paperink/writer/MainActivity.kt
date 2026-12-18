@@ -783,7 +783,7 @@ class MainActivity : Activity() {
                 val selected = if(name == "All") currentDividerFilter.isEmpty()
                     else currentDividerFilter == name
                 val tab = TextView(this).apply {
-                    text = name
+                    text = if(name=="All") "All" else "✿  $name"
                     textSize = 11f
                     gravity = Gravity.CENTER
                     setPadding(dp(13),0,dp(13),0)
@@ -1383,6 +1383,107 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun pickPhotoStamp() {
+        if (activeNote()==null) {
+            toast("Open a letter first")
+            return
+        }
+        val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type="image/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(intent,reqPhotoStamp)
+    }
+
+    private fun clearPhotoStamp() {
+        activeNote()?.photoStampUri=null
+        photoStampView?.let { stage.removeView(it) }
+        photoStampView=null
+        persistNotes()
+        toast("Photo stamp removed")
+    }
+
+    private fun applyPhotoStamp(note:NoteRecord?) {
+        photoStampView?.let { stage.removeView(it) }
+        photoStampView=null
+        val source=note?.photoStampUri ?: return
+        if (!::stage.isInitialized || stage.width<=0 || stage.height<=0) {
+            stage.post { applyPhotoStamp(note) }
+            return
+        }
+        try {
+            val uri=Uri.parse(source)
+            val bounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it,null,bounds) }
+            val longest=max(bounds.outWidth,bounds.outHeight).coerceAtLeast(1)
+            val sample=generateSequence(1) { it*2 }.takeWhile { it*2<=longest/900 }.lastOrNull() ?: 1
+            val options=BitmapFactory.Options().apply { inSampleSize=sample.coerceAtLeast(1) }
+            val bitmap=contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it,null,options)
+            } ?: return
+            photoStampBitmap=bitmap
+
+            val stamp=ImageView(this).apply {
+                setImageBitmap(bitmap)
+                scaleType=ImageView.ScaleType.CENTER_CROP
+                setPadding(dp(5),dp(5),dp(5),dp(5))
+                background=android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius=dp(7).toFloat()
+                    setColor(Color.rgb(247,244,235))
+                    setStroke(dp(1),Color.rgb(219,211,194))
+                }
+                clipToOutline=true
+                elevation=dp(7).toFloat()
+                contentDescription="Photo stamp. Drag to move."
+            }
+            val stampWidth=dp(96)
+            val stampHeight=dp(112)
+            val params=FrameLayout.LayoutParams(stampWidth,stampHeight).apply {
+                leftMargin=(note.stampX*stage.width).toInt()-stampWidth/2
+                topMargin=(note.stampY*stage.height).toInt()-stampHeight/2
+                leftMargin=leftMargin.coerceIn(dp(10),max(dp(10),stage.width-stampWidth-dp(10)))
+                topMargin=topMargin.coerceIn(dp(90),max(dp(90),stage.height-stampHeight-dp(12)))
+            }
+            stage.addView(stamp,min(2,stage.childCount),params)
+
+            var downX=0f
+            var downY=0f
+            var originX=0f
+            var originY=0f
+            stamp.setOnTouchListener { view,event ->
+                when(event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        downX=event.rawX
+                        downY=event.rawY
+                        originX=view.x
+                        originY=view.y
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        val newX=(originX+event.rawX-downX).coerceIn(0f,(stage.width-view.width).toFloat())
+                        val newY=(originY+event.rawY-downY).coerceIn(dp(80).toFloat(),(stage.height-view.height).toFloat())
+                        view.x=newX
+                        view.y=newY
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_UP -> {
+                        note.stampX=((view.x+view.width/2f)/stage.width).coerceIn(.08f,.92f)
+                        note.stampY=((view.y+view.height/2f)/stage.height).coerceIn(.12f,.86f)
+                        persistNotes()
+                        view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_CANCEL -> true
+                    else -> true
+                }
+            }
+            photoStampView=stamp
+        } catch(e:Exception) {
+            toast("Could not open that photo")
+        }
+    }
+
     private fun showBackupMenu() {
         val items=arrayOf("Export full backup (JSON)","Restore from backup (JSON)","Export this letter as TXT","Print-ready PDF")
         AlertDialog.Builder(this).setTitle("Backup & export").setItems(items) { _,i ->
@@ -1406,6 +1507,19 @@ class MainActivity : Activity() {
         val uri=data?.data ?: return
         try {
             when(requestCode) {
+                reqPhotoStamp -> {
+                    try {
+                        contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    } catch (_:Exception) { }
+                    activeNote()?.let { note ->
+                        note.photoStampUri=uri.toString()
+                        note.stampX=.72f
+                        note.stampY=.43f
+                        persistNotes()
+                        applyPhotoStamp(note)
+                        toast("Photo stamp added. Drag it into place.")
+                    }
+                }
                 reqBackupOut -> contentResolver.openOutputStream(uri)?.use { out ->
                     val backup=JSONObject().apply {
                         put("format","paper-ink-backup-v1"); put("exportedAt",now())
@@ -1614,6 +1728,19 @@ private class IconToolButton(
             "search" -> {
                 canvas.drawCircle(cx-a*.22f,cy-a*.18f,a*.58f,paint)
                 canvas.drawLine(cx+a*.2f,cy+a*.27f,cx+a*.92f,cy+a*.98f,paint)
+            }
+            "photo" -> {
+                canvas.drawRoundRect(RectF(cx-a*1.05f,cy-a*.68f,cx+a*1.05f,cy+a*.72f),3f*u,3f*u,paint)
+                canvas.drawRoundRect(RectF(cx-a*.38f,cy-a*.95f,cx+a*.18f,cy-a*.66f),2f*u,2f*u,paint)
+                canvas.drawCircle(cx,cy,a*.38f,paint)
+                canvas.drawCircle(cx,cy,a*.16f,paint)
+                canvas.drawCircle(cx+a*.72f,cy-a*.36f,1.2f*u,paint)
+            }
+            "file" -> {
+                canvas.drawRoundRect(RectF(cx-a*.88f,cy-a*.73f,cx+a*.88f,cy+a*.83f),3f*u,3f*u,paint)
+                canvas.drawLine(cx-a*.58f,cy-a*.23f,cx+a*.58f,cy-a*.23f,paint)
+                canvas.drawLine(cx-a*.58f,cy+a*.12f,cx+a*.58f,cy+a*.12f,paint)
+                canvas.drawLine(cx-a*.58f,cy+a*.47f,cx+a*.18f,cy+a*.47f,paint)
             }
             "emoji" -> {
                 canvas.drawCircle(cx,cy,a*.95f,paint)
