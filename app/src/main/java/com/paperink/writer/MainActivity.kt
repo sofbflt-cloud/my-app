@@ -702,6 +702,10 @@ class MainActivity : Activity() {
             .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_RTL).setIncludePad(true).build()
         val printableHeight=730
         val pageCount=max(1,(layout.height+printableHeight-1)/printableHeight)
+        page.canvas.save()
+        page.canvas.translate(50f,58f)
+        layout.draw(page.canvas)
+        page.canvas.restore()
         pdf.finishPage(page)
         for(pageNumber in 1 until pageCount) {
             val next=pdf.startPage(PdfDocument.PageInfo.Builder(595,842,pageNumber+1).create())
