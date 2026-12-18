@@ -767,6 +767,7 @@ class MainActivity : Activity() {
         }) }
         prefs.edit().putString("notes_json",a.toString())
             .putString("dividers_json",JSONArray(dividers).toString()).apply()
+        runCatching { DeskWidgetProvider.updateAll(this) }
     }
     private fun loadSettings() {
         selectedPaper=prefs.getInt("paper",0).coerceIn(papers.indices)
