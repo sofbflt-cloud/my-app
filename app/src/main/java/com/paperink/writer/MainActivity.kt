@@ -270,7 +270,7 @@ class MainActivity : Activity() {
         addTool("emoji","Emoji keyboard") { showEmojiPicker() }
         addTool("lamp","Light settings") { showLampStudio() }
         addTool("more","Open Studio") { showStudio() }
-        barScroll.addView(bar,HorizontalScrollView.LayoutParams(-2,dp(48)))
+        barScroll.addView(bar,FrameLayout.LayoutParams(-2,dp(48)))
         root.addView(barScroll,LinearLayout.LayoutParams(-1,dp(56)))
 
         editor.addTextChangedListener(object: TextWatcher {
@@ -1413,7 +1413,7 @@ private class TypewriterView(context:Context):View(context) {
             paint.color=Color.rgb(178,145,107)
             canvas.drawCircle(r.right-dp(9),bottom+dp(16),dp(5).toFloat(),paint)
             paint.color=Color.rgb(239,220,180)
-            canvas.drawCircle(r.right-dp(11),bottom+dp(14),dp(1.5f),paint)
+            canvas.drawCircle(r.right-dp(11),bottom+dp(14),1.5f*resources.displayMetrics.density,paint)
         }
     }
     private fun lighten(c:Int,v:Float)=Color.rgb(
