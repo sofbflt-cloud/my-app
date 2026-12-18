@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -131,6 +132,9 @@ class MainActivity : Activity() {
     private var embossedMark = false
     private var showCharm = true
     private var selectedCharm = 0
+    private var selectedCharm2 = 8
+    private var showSecondCharm = false
+    private var showMachine = true
     private var selectedPaperMark = 0
     private var hapticsEnabled = true
     private var hapticStrength = 1
@@ -781,6 +785,9 @@ class MainActivity : Activity() {
         selectedSoundProfile=prefs.getInt("soundProfile",1).coerceIn(0,2)
         bellEnabled=prefs.getBoolean("bellEnabled",true)
         selectedCharm=prefs.getInt("selectedCharm",0).coerceIn(charmNames.indices)
+        selectedCharm2=prefs.getInt("selectedCharm2",8).coerceIn(charmNames.indices)
+        showSecondCharm=prefs.getBoolean("showSecondCharm",false)
+        showMachine=prefs.getBoolean("showMachine",true)
         selectedPaperMark=prefs.getInt("paperMark",0).coerceIn(paperMarkGlyphs.indices)
         hapticsEnabled=prefs.getBoolean("hapticsEnabled",true)
         hapticStrength=prefs.getInt("hapticStrength",1).coerceIn(0,2)
@@ -797,6 +804,8 @@ class MainActivity : Activity() {
             .putBoolean("gardenEnabled",gardenEnabled).putInt("gardenStyle",gardenStyle)
             .putInt("beamWidth",lampBeamWidth).putInt("soundProfile",selectedSoundProfile)
             .putBoolean("bellEnabled",bellEnabled).putInt("selectedCharm",selectedCharm)
+            .putInt("selectedCharm2",selectedCharm2).putBoolean("showSecondCharm",showSecondCharm)
+            .putBoolean("showMachine",showMachine)
             .putInt("paperMark",selectedPaperMark).putBoolean("hapticsEnabled",hapticsEnabled)
             .putInt("hapticStrength",hapticStrength).putBoolean("railFollowsCaret",railFollowsCaret)
         if (overrideInk!=null) e.putInt("customInk",overrideInk!!) else e.remove("customInk")
@@ -1222,12 +1231,16 @@ class MainActivity : Activity() {
     private fun showCapsuleStudio() {
         val p=studioPanel()
         p.addView(section("CAPSULE COLLECTION"))
+        val capsuleScroll=ScrollView(this)
+        val capsuleList=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         capsuleNames.forEachIndexed { i,name ->
-            p.addView(choiceRow(name,i==selectedCapsule) {
+            capsuleList.addView(choiceRow(name,i==selectedCapsule) {
                 selectedCapsule=i
                 applyAppearance()
             })
         }
+        capsuleScroll.addView(capsuleList)
+        p.addView(capsuleScroll,LinearLayout.LayoutParams(-1,dp(220)))
         p.addView(section("RAIL MATERIAL"))
         railNames.forEachIndexed { i,name ->
             p.addView(choiceRow(name,i==selectedRail) {
@@ -1235,18 +1248,16 @@ class MainActivity : Activity() {
                 applyAppearance()
             })
         }
-        p.addView(section("19 CHARMS · PEGBOARD"))
-        p.addView(toggleRow("Show charm on the capsule",showCharm) {
+        p.addView(section("CHARMS & PEGBOARD"))
+        p.addView(choiceRow("Open the charm pegboard",false) { showPegboard() })
+        p.addView(toggleRow("Show first charm",showCharm) {
             showCharm=it
             applyAppearance()
         })
-        charmNames.forEachIndexed { i,name ->
-            p.addView(choiceRow(charmGlyphs[i]+"   "+name,selectedCharm==i) {
-                selectedCharm=i
-                showCharm=true
-                applyAppearance()
-            })
-        }
+        p.addView(toggleRow("Hang a second charm",showSecondCharm) {
+            showSecondCharm=it
+            applyAppearance()
+        })
         p.addView(section("MOVEMENT"))
         p.addView(toggleRow("Follow the writing cursor",railFollowsCaret) {
             railFollowsCaret=it
@@ -1255,11 +1266,104 @@ class MainActivity : Activity() {
         showPanel("Capsule & charms",p)
     }
 
+    private fun showPegboard() {
+        val panel=studioPanel()
+        var targetSlot=0
+        val slots=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER
+        }
+        val board=android.widget.GridLayout(this).apply {
+            columnCount=3
+            setPadding(dp(10),dp(10),dp(10),dp(10))
+            background=android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius=dp(18).toFloat()
+                setColor(Color.rgb(229,222,207))
+                setStroke(dp(1),Color.rgb(208,198,178))
+            }
+        }
+        fun renderBoard() {
+            board.removeAllViews()
+            charmNames.forEachIndexed { index,name ->
+                val selected=if(targetSlot==0) selectedCharm==index else selectedCharm2==index
+                val tile=LinearLayout(this).apply {
+                    orientation=LinearLayout.VERTICAL
+                    gravity=Gravity.CENTER
+                    setPadding(dp(4),dp(7),dp(4),dp(6))
+                    background=android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius=dp(12).toFloat()
+                        setColor(if(selected) Color.rgb(247,244,233) else Color.rgb(238,232,219))
+                        setStroke(dp(if(selected) 2 else 1),
+                            if(selected) Color.rgb(113,128,107) else Color.rgb(215,206,190))
+                    }
+                    val glyph=TextView(this@MainActivity).apply {
+                        text=charmGlyphs[index]
+                        textSize=27f
+                        gravity=Gravity.CENTER
+                        setTextColor(Color.rgb(110,91,67))
+                    }
+                    val caption=TextView(this@MainActivity).apply {
+                        text=name
+                        textSize=9f
+                        gravity=Gravity.CENTER
+                        maxLines=2
+                        setTextColor(Color.rgb(86,78,65))
+                    }
+                    addView(glyph,LinearLayout.LayoutParams(-1,dp(35)))
+                    addView(caption,LinearLayout.LayoutParams(-1,dp(28)))
+                    setOnClickListener {
+                        if(targetSlot==0) {
+                            selectedCharm=index
+                            showCharm=true
+                        } else {
+                            selectedCharm2=index
+                            showSecondCharm=true
+                        }
+                        applyAppearance()
+                        renderBoard()
+                    }
+                }
+                board.addView(tile,android.widget.GridLayout.LayoutParams().apply {
+                    width=0
+                    height=dp(76)
+                    columnSpec=android.widget.GridLayout.spec(index%3,1f)
+                    rowSpec=android.widget.GridLayout.spec(index/3)
+                    setMargins(dp(3),dp(3),dp(3),dp(3))
+                })
+            }
+        }
+        val slotButtons=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER
+            addView(pill("Main hook") { targetSlot=0; renderBoard() },
+                LinearLayout.LayoutParams(0,dp(39),1f))
+            addView(space(8))
+            addView(pill("Second hook") { targetSlot=1; renderBoard() },
+                LinearLayout.LayoutParams(0,dp(39),1f))
+        }
+        panel.addView(section("CHOOSE WHERE THE CHARM HANGS"))
+        panel.addView(slotButtons,LinearLayout.LayoutParams(-1,dp(43)))
+        panel.addView(toggleRow("Show both charms",showSecondCharm) {
+            showSecondCharm=it
+            applyAppearance()
+            renderBoard()
+        })
+        panel.addView(board,LinearLayout.LayoutParams(-1,-2).apply {
+            topMargin=dp(8)
+        })
+        renderBoard()
+        showPanel("Charms & pegboard",panel)
+    }
+
     private fun showLampStudio() {
         val p=studioPanel()
         p.addView(section("NIGHT WRITING"))
         p.addView(toggleRow("Lamp on",lampOn) {
             lampOn=it
+            applyAppearance()
+        })
+        p.addView(toggleRow("Show machine and rail",showMachine) {
+            showMachine=it
             applyAppearance()
         })
         p.addView(section("LIGHT"))
@@ -1439,9 +1543,13 @@ class MainActivity : Activity() {
         railView.railThickness = railThickness
         railView.capsuleColor = capsuleColors[selectedCapsule]
         railView.railColor = railColors[selectedRail]
+        railView.capsuleStyle = selectedCapsule
         railView.lampOn = lampOn
         railView.charm = showCharm
         railView.charmGlyph = charmGlyphs[selectedCharm]
+        railView.secondCharm = showSecondCharm
+        railView.charmGlyph2 = charmGlyphs[selectedCharm2]
+        railView.visibility = if(showMachine) View.VISIBLE else View.GONE
         paperView.invalidate()
         railView.invalidate()
         window.statusBarColor = desk
