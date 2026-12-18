@@ -58,10 +58,10 @@ class MainActivity : Activity() {
         PaperStyle("Linen", Color.rgb(231,219,199), Color.rgb(63,53,43), Color.rgb(157,126,91)),
         PaperStyle("Night", Color.rgb(42,42,40), Color.rgb(236,229,211), Color.rgb(188,158,111))
     )
-    private val capsuleNames = listOf("Sea glass","Sage","Rose","Leather","Meteor","Glacier","Moss")
+    private val capsuleNames = listOf("Classic","Sea glass","Sage","Rose","Leather","Meteor","Moss")
     private val capsuleColors = intArrayOf(
-        Color.rgb(91,137,143), Color.rgb(123,151,132), Color.rgb(145,112,126),
-        Color.rgb(165,125,83), Color.rgb(63,67,69), Color.rgb(119,153,174), Color.rgb(91,108,83)
+        Color.rgb(242,239,229), Color.rgb(91,137,143), Color.rgb(123,151,132), Color.rgb(145,112,126),
+        Color.rgb(165,125,83), Color.rgb(63,67,69), Color.rgb(91,108,83)
     )
     private val railNames = listOf("Polished steel","Dark graphite","Warm brass")
     private val railColors = intArrayOf(Color.rgb(145,153,151),Color.rgb(54,57,55),Color.rgb(166,135,87))
@@ -93,7 +93,7 @@ class MainActivity : Activity() {
     private var lampWarmth = 72
     private var lampIntensity = 62
     private var soundOn = true
-    private var curvedPaper = false
+    private var curvedPaper = true
     private var ruledPaper = false
     private var embossedMark = false
     private var showCharm = true
@@ -1470,6 +1470,70 @@ private class IconToolButton(
                 canvas.drawLine(cx-a*.5f,cy-a*.78f,cx-a*.9f,cy-a*1.2f,paint)
                 canvas.drawLine(cx+a*.5f,cy-a*.78f,cx+a*.9f,cy-a*1.2f,paint)
             }
+            "paper", "page" -> {
+                val r=RectF(cx-a*.78f,cy-a,cx+a*.65f,cy+a)
+                canvas.drawRoundRect(r,2f*u,2f*u,paint)
+                val p=Path().apply {
+                    moveTo(cx+a*.12f,cy-a)
+                    lineTo(cx+a*.65f,cy-a*.47f)
+                    lineTo(cx+a*.12f,cy-a*.47f)
+                    close()
+                }
+                canvas.drawPath(p,paint)
+                canvas.drawLine(cx-a*.42f,cy-a*.05f,cx+a*.32f,cy-a*.05f,paint)
+                canvas.drawLine(cx-a*.42f,cy+a*.3f,cx+a*.32f,cy+a*.3f,paint)
+            }
+            "ribbon" -> {
+                val p=Path().apply {
+                    moveTo(cx,cy-a*1.08f)
+                    lineTo(cx+a*.84f,cy-a*.3f)
+                    lineTo(cx+a*.52f,cy+a*.58f)
+                    lineTo(cx,cy+a*1.06f)
+                    lineTo(cx-a*.52f,cy+a*.58f)
+                    lineTo(cx-a*.84f,cy-a*.3f)
+                    close()
+                }
+                canvas.drawPath(p,paint)
+                canvas.drawLine(cx-a*.48f,cy-a*.27f,cx+a*.48f,cy-a*.27f,paint)
+            }
+            "flower" -> {
+                for(i in 0..5) {
+                    val angle=(i*Math.PI/3.0)
+                    val px=cx+(kotlin.math.cos(angle)*a*.62).toFloat()
+                    val py=cy+(kotlin.math.sin(angle)*a*.62).toFloat()
+                    canvas.drawCircle(px,py,a*.34f,paint)
+                }
+                canvas.drawCircle(cx,cy,a*.24f,paint)
+            }
+            "sound" -> {
+                val p=Path().apply {
+                    moveTo(cx-a*.95f,cy-a*.34f)
+                    lineTo(cx-a*.38f,cy-a*.34f)
+                    lineTo(cx+a*.3f,cy-a*.88f)
+                    lineTo(cx+a*.3f,cy+a*.88f)
+                    lineTo(cx-a*.38f,cy+a*.34f)
+                    lineTo(cx-a*.95f,cy+a*.34f)
+                    close()
+                }
+                canvas.drawPath(p,paint)
+                canvas.drawArc(RectF(cx-a*.2f,cy-a*.8f,cx+a*1.35f,cy+a*.8f),-58f,116f,false,paint)
+                canvas.drawArc(RectF(cx-a*.05f,cy-a*1.12f,cx+a*1.82f,cy+a*1.12f),-58f,116f,false,paint)
+            }
+            "moon" -> {
+                paint.style=Paint.Style.FILL
+                canvas.drawCircle(cx,cy,a*.98f,paint)
+                paint.color=Color.rgb(247,245,238)
+                canvas.drawCircle(cx+a*.43f,cy-a*.29f,a*.8f,paint)
+                paint.color=Color.rgb(119,116,108)
+                paint.style=Paint.Style.STROKE
+            }
+            "more" -> {
+                paint.style=Paint.Style.FILL
+                canvas.drawCircle(cx-a*.62f,cy,1.8f*u,paint)
+                canvas.drawCircle(cx,cy,1.8f*u,paint)
+                canvas.drawCircle(cx+a*.62f,cy,1.8f*u,paint)
+                paint.style=Paint.Style.STROKE
+            }
             "share" -> {
                 val p=Path().apply {
                     moveTo(cx,cy+a*.62f); lineTo(cx,cy-a*.9f)
@@ -1501,16 +1565,17 @@ private class PaperView(context:Context):View(context) {
     var inkColor=Color.rgb(57,53,44)
     var accentColor=Color.rgb(128,143,123)
     var curved=true
-    var cornerRadiusDp=48
+    var cornerRadiusDp=52
     var ruled=false
     var embossed=false
     var lampOn=false
     var lampWarmth=72
     var lampIntensity=62
     var spotlightX=.5f
+    var spotlightY=0f
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-    private val fibers=(0 until 620).map { i ->
-        Triple(((i*73+19)%997)/997f,((i*191+47)%991)/991f,if(i%7==0)1.1f else .45f)
+    private val fibers=(0 until 760).map { i ->
+        Triple(((i*73+19)%997)/997f,((i*191+47)%991)/991f,if(i%7==0)1.15f else .48f)
     }
     init { setLayerType(View.LAYER_TYPE_SOFTWARE,null) }
 
@@ -1518,12 +1583,14 @@ private class PaperView(context:Context):View(context) {
         super.onDraw(canvas)
         val w=width.toFloat()
         val h=height.toFloat()
-        canvas.drawColor(Color.rgb(37,38,41))
-        val left=dp(8).toFloat()
-        val right=w-dp(8).toFloat()
-        val top=dp(46).toFloat()
-        val bottom=h-dp(3).toFloat()
-        val radius=dp(if(curved) cornerRadiusDp else 18).toFloat()
+        canvas.drawColor(Color.rgb(35,36,38))
+
+        val left=dp(7).toFloat()
+        val right=w-dp(7).toFloat()
+        val top=max(dp(82).toFloat(),h*.18f)
+        val bottom=h-dp(2).toFloat()
+        val radius=dp(if(curved) cornerRadiusDp else 15).toFloat()
+
         val page=Path().apply {
             moveTo(left+radius,top)
             lineTo(right-radius,top)
@@ -1534,100 +1601,134 @@ private class PaperView(context:Context):View(context) {
             quadTo(left,top,left+radius,top)
             close()
         }
+
+        // A soft shadow separates the sheet from the graphite desk.
         paint.shader=null
         paint.color=paperColor
-        paint.setShadowLayer(dp(15).toFloat(),0f,dp(7).toFloat(),Color.argb(125,0,0,0))
+        paint.setShadowLayer(dp(17).toFloat(),0f,dp(8).toFloat(),Color.argb(142,0,0,0))
         canvas.drawPath(page,paint)
         paint.clearShadowLayer()
+
         canvas.save()
         canvas.clipPath(page)
 
         paint.shader=LinearGradient(left,top,right,bottom,
-            lighten(paperColor,.075f),paperColor,Shader.TileMode.CLAMP)
-        canvas.drawRect(left,top,right,bottom,paint)
-        paint.shader=null
-        fibers.forEachIndexed { i,p ->
-            paint.color=if(i%3==0) Color.argb(18,109,92,65) else Color.argb(10,109,92,65)
-            canvas.drawCircle(left+p.first*(right-left),top+p.second*(bottom-top),p.third,paint)
-        }
-        paint.shader=RadialGradient(w*.48f,h*.43f,max(w,h)*.88f,
-            intArrayOf(Color.argb(15,255,255,255),Color.TRANSPARENT,Color.argb(42,65,53,38)),
-            floatArrayOf(0f,.64f,1f),Shader.TileMode.CLAMP)
+            lighten(paperColor,.065f),paperColor,Shader.TileMode.CLAMP)
         canvas.drawRect(left,top,right,bottom,paint)
         paint.shader=null
 
-        paint.shader=LinearGradient(left,0f,left+dp(34),0f,
-            Color.argb(48,68,57,39),Color.TRANSPARENT,Shader.TileMode.CLAMP)
-        canvas.drawRect(left,top,left+dp(34),bottom,paint)
-        paint.shader=LinearGradient(right,0f,right-dp(38),0f,
-            Color.argb(58,68,57,39),Color.TRANSPARENT,Shader.TileMode.CLAMP)
-        canvas.drawRect(right-dp(38),top,right,bottom,paint)
+        // Fine paper grain, restrained so the text stays crisp.
+        fibers.forEachIndexed { i,p ->
+            paint.color=if(i%3==0) Color.argb(17,104,89,65) else Color.argb(9,104,89,65)
+            canvas.drawCircle(left+p.first*(right-left),top+p.second*(bottom-top),p.third,paint)
+        }
+
+        paint.shader=RadialGradient(w*.47f,h*.48f,max(w,bottom-top)*.86f,
+            intArrayOf(Color.argb(19,255,255,255),Color.TRANSPARENT,Color.argb(35,76,62,42)),
+            floatArrayOf(0f,.67f,1f),Shader.TileMode.CLAMP)
+        canvas.drawRect(left,top,right,bottom,paint)
+        paint.shader=null
+
+        // Shallow folded edges give the sheet a real, slightly curved profile.
+        paint.shader=LinearGradient(left,0f,left+dp(25),0f,
+            Color.argb(38,72,60,43),Color.TRANSPARENT,Shader.TileMode.CLAMP)
+        canvas.drawRect(left,top,left+dp(25),bottom,paint)
+        paint.shader=LinearGradient(right,0f,right-dp(29),0f,
+            Color.argb(44,72,60,43),Color.TRANSPARENT,Shader.TileMode.CLAMP)
+        canvas.drawRect(right-dp(29),top,right,bottom,paint)
         paint.shader=null
 
         if(curved) {
-            paint.shader=LinearGradient(right-dp(74),top,right,top,
-                intArrayOf(Color.TRANSPARENT,Color.argb(24,60,50,35),Color.argb(72,60,50,35)),null,Shader.TileMode.CLAMP)
-            canvas.drawRect(right-dp(74),top,right,bottom,paint)
-            paint.shader=null
-            paint.color=Color.argb(72,255,255,255)
+            val fold=Path().apply {
+                moveTo(left,top+radius*.32f)
+                quadTo(left+radius*.08f,top+radius*.05f,left+radius*.56f,top)
+                moveTo(right-radius*.56f,top)
+                quadTo(right-radius*.08f,top+radius*.05f,right,top+radius*.32f)
+            }
+            paint.color=Color.argb(88,255,255,255)
             paint.style=Paint.Style.STROKE
             paint.strokeWidth=dp(1).toFloat()
-            canvas.drawPath(page,paint)
+            canvas.drawPath(fold,paint)
             paint.style=Paint.Style.FILL
+            paint.shader=LinearGradient(right-dp(62),top,right,top,
+                intArrayOf(Color.TRANSPARENT,Color.argb(18,68,56,39),Color.argb(52,68,56,39)),
+                null,Shader.TileMode.CLAMP)
+            canvas.drawRect(right-dp(62),top,right,bottom,paint)
+            paint.shader=null
         }
 
         if(ruled) {
-            paint.color=Color.argb(28,Color.red(accentColor),Color.green(accentColor),Color.blue(accentColor))
+            paint.color=Color.argb(30,Color.red(accentColor),Color.green(accentColor),Color.blue(accentColor))
             paint.strokeWidth=dp(1).toFloat()
-            var y=top+dp(95).toFloat()
-            while(y<bottom-dp(155)) {
+            var y=top+dp(94).toFloat()
+            while(y<bottom-dp(105)) {
                 canvas.drawLine(left+dp(25),y,right-dp(25),y,paint)
                 y+=dp(30)
             }
         }
         if(embossed) {
-            paint.color=Color.argb(48,Color.red(accentColor),Color.green(accentColor),Color.blue(accentColor))
+            paint.color=Color.argb(55,Color.red(accentColor),Color.green(accentColor),Color.blue(accentColor))
             paint.textSize=dp(17).toFloat()
             paint.typeface=Typeface.create("serif",Typeface.ITALIC)
-            canvas.drawText("✳",right-dp(44).toFloat(),top+dp(45).toFloat(),paint)
+            canvas.drawText("✳",right-dp(42).toFloat(),top+dp(44).toFloat(),paint)
         }
 
         if(lampOn) {
-            val x=left+(right-left)*spotlightX.coerceIn(.05f,.95f)
-            val sourceY=top+(bottom-top)*.70f
-            val warm=(255-lampWarmth*.62f).toInt().coerceIn(170,255)
-            val cool=(lampWarmth*.30f).toInt().coerceIn(0,55)
-            val strength=(lampIntensity*1.8f).toInt().coerceIn(0,180)
+            // First lower the whole sheet into the night, then reveal a broad
+            // cone of warm light from the hammer position up the page.
+            paint.color=Color.argb(192,24,25,26)
+            canvas.drawRect(left,top,right,bottom,paint)
+
+            val x=left+(right-left)*spotlightX.coerceIn(.06f,.94f)
+            val sourceY=if(spotlightY>0f) spotlightY.coerceIn(top+dp(100),bottom-dp(40))
+                else top+(bottom-top)*.58f
+            val warmth=(lampWarmth/100f)
+            val red=255
+            val green=(218+warmth*26).toInt().coerceIn(0,255)
+            val blue=(160+warmth*58).toInt().coerceIn(0,255)
+            val strength=(94+lampIntensity*1.25f).toInt().coerceIn(70,220)
             val beam=Path().apply {
                 moveTo(x,sourceY)
-                lineTo(left+dp(11),top+dp(18))
-                quadTo(x,top-dp(20),right-dp(11),top+dp(18))
+                lineTo(left+dp(10),top+dp(9))
+                quadTo(x,top-dp(12),right-dp(10),top+dp(9))
                 close()
             }
             canvas.save()
             canvas.clipPath(beam)
-            paint.shader=RadialGradient(x,top+(bottom-top)*.31f,max(w,bottom-top)*.78f,
-                intArrayOf(Color.argb(strength,255,warm,cool),
-                    Color.argb(strength/2,255,warm,cool),
-                    Color.argb(strength/8,255,warm,cool),Color.TRANSPARENT),
-                floatArrayOf(0f,.38f,.70f,1f),Shader.TileMode.CLAMP)
+            paint.shader=RadialGradient(
+                x,top+(sourceY-top)*.44f,max(right-left,sourceY-top)*.86f,
+                intArrayOf(
+                    Color.argb(strength,red,green,blue),
+                    Color.argb((strength*.78f).toInt(),255,230,188),
+                    Color.argb((strength*.34f).toInt(),255,222,174),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f,.35f,.72f,1f),
+                Shader.TileMode.CLAMP
+            )
             canvas.drawRect(left,top,right,bottom,paint)
             paint.shader=null
             canvas.restore()
 
-            paint.shader=RadialGradient(x,sourceY-dp(16),dp(160).toFloat(),
-                intArrayOf(Color.argb((strength*.72f).toInt(),255,239,205),
-                    Color.argb((strength*.23f).toInt(),255,221,166),Color.TRANSPARENT),
-                floatArrayOf(0f,.52f,1f),Shader.TileMode.CLAMP)
-            canvas.drawCircle(x,sourceY-dp(16),dp(160).toFloat(),paint)
+            paint.shader=RadialGradient(x,sourceY-dp(13),dp(165).toFloat(),
+                intArrayOf(Color.argb(160,255,233,190),Color.argb(62,255,216,153),Color.TRANSPARENT),
+                floatArrayOf(0f,.45f,1f),Shader.TileMode.CLAMP)
+            canvas.drawCircle(x,sourceY-dp(13),dp(165).toFloat(),paint)
             paint.shader=null
 
-            paint.shader=RadialGradient(x,top+(bottom-top)*.38f,max(w,bottom-top)*.82f,
-                intArrayOf(Color.TRANSPARENT,Color.TRANSPARENT,Color.argb(70,28,27,26)),
-                floatArrayOf(0f,.62f,1f),Shader.TileMode.CLAMP)
+            paint.shader=RadialGradient(x,top+(sourceY-top)*.35f,max(w,bottom-top)*.88f,
+                intArrayOf(Color.TRANSPARENT,Color.TRANSPARENT,Color.argb(54,13,14,15)),
+                floatArrayOf(0f,.68f,1f),Shader.TileMode.CLAMP)
             canvas.drawRect(left,top,right,bottom,paint)
             paint.shader=null
         }
+
+        // A delicate inner edge keeps the paper readable against the desk.
+        paint.color=Color.argb(54,255,255,255)
+        paint.style=Paint.Style.STROKE
+        paint.strokeWidth=dp(1).toFloat()
+        canvas.drawPath(page,paint)
+        paint.style=Paint.Style.FILL
         canvas.restore()
     }
 
@@ -1639,6 +1740,115 @@ private class PaperView(context:Context):View(context) {
 }
 
 private class TypewriterView(context:Context):View(context) {
+    var progress=.5f
+    var capsuleColor=Color.rgb(242,239,229)
+    var railColor=Color.rgb(75,79,80)
+    var lampOn=false
+    var charm=true
+    var capsuleWidth=86
+    var capsuleHeight=36
+    var railThickness=6
+    private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+    init { setLayerType(View.LAYER_TYPE_SOFTWARE,null) }
+
+    override fun onDraw(canvas:Canvas) {
+        super.onDraw(canvas)
+        val d=resources.displayMetrics.density
+        val w=width.toFloat()
+        val h=height.toFloat()
+        val y=h*.70f
+        val half=capsuleWidth*d/2f
+        val x=(w*.5f+(progress.coerceIn(0f,1f)-.5f)*w*.72f)
+            .coerceIn(half+dp(9),w-half-dp(9))
+        val thickness=railThickness*d
+        val capsuleH=capsuleHeight*d
+        val top=y-capsuleH/2f
+        val bottom=y+capsuleH/2f
+
+        if(lampOn) {
+            paint.shader=RadialGradient(x,y-34f*d,dp(185).toFloat(),
+                intArrayOf(Color.argb(116,255,230,187),Color.argb(42,255,215,150),Color.TRANSPARENT),
+                floatArrayOf(0f,.48f,1f),Shader.TileMode.CLAMP)
+            canvas.drawCircle(x,y-34f*d,dp(185).toFloat(),paint)
+            paint.shader=null
+            val beam=Path().apply {
+                moveTo(x,y-8f*d)
+                lineTo(x-120f*d,y-130f*d)
+                quadTo(x,y-151f*d,x+120f*d,y-130f*d)
+                close()
+            }
+            paint.color=Color.argb(24,255,239,207)
+            canvas.drawPath(beam,paint)
+        }
+
+        // Blackened rail body, brushed steel highlight and solid end stops.
+        paint.setShadowLayer(5f*d,0f,3f*d,Color.argb(108,0,0,0))
+        paint.shader=LinearGradient(0f,y-thickness,0f,y+thickness,
+            intArrayOf(Color.rgb(25,27,28),lighten(railColor,.28f),Color.rgb(50,54,55),Color.rgb(25,27,28)),
+            null,Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(RectF(0f,y-thickness/2f,w,y+thickness/2f),thickness,thickness,paint)
+        paint.clearShadowLayer()
+        paint.shader=null
+        paint.color=Color.rgb(26,29,30)
+        canvas.drawRoundRect(RectF(0f,y-thickness*1.75f,dp(9).toFloat(),y+thickness*1.75f),
+            dp(3).toFloat(),dp(3).toFloat(),paint)
+        canvas.drawRoundRect(RectF(w-dp(9),y-thickness*1.75f,w,y+thickness*1.75f),
+            dp(3).toFloat(),dp(3).toFloat(),paint)
+        paint.color=Color.argb(108,255,255,255)
+        canvas.drawLine(dp(9).toFloat(),y-thickness*.32f,w-dp(9).toFloat(),y-thickness*.32f,paint)
+
+        // Capsule shell with a soft bevel and tiny status lamps.
+        val r=RectF(x-half,top,x+half,bottom)
+        paint.setShadowLayer(8f*d,0f,4f*d,Color.argb(118,0,0,0))
+        paint.color=Color.rgb(34,37,37)
+        canvas.drawRoundRect(RectF(r.left-dp(3),r.top-dp(3),r.right+dp(3),r.bottom+dp(3)),
+            capsuleH*.5f,capsuleH*.5f,paint)
+        paint.clearShadowLayer()
+        paint.shader=LinearGradient(r.left,r.top,r.right,r.bottom,
+            intArrayOf(lighten(capsuleColor,.29f),capsuleColor,darken(capsuleColor,.14f)),
+            null,Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(r,capsuleH*.48f,capsuleH*.48f,paint)
+        paint.shader=null
+        paint.color=Color.argb(105,255,255,255)
+        canvas.drawRoundRect(RectF(r.left+dp(12),r.top+dp(5),r.right-dp(15),r.top+dp(10)),
+            dp(4).toFloat(),dp(4).toFloat(),paint)
+
+        val leds=intArrayOf(Color.rgb(115,183,119),Color.rgb(225,174,94),Color.rgb(111,119,111))
+        val ledGap=dp(12).toFloat()
+        for(i in 0..2) {
+            paint.color=leds[i]
+            canvas.drawCircle(r.left+dp(15)+i*ledGap,y,dp(2).toFloat(),paint)
+        }
+
+        // The little hammer that visually meets the typing baseline.
+        paint.color=Color.rgb(42,45,44)
+        canvas.drawRoundRect(RectF(x-dp(3),top-dp(14),x+dp(3),top),dp(2).toFloat(),dp(2).toFloat(),paint)
+        canvas.drawRoundRect(RectF(x-dp(9),top-dp(18),x+dp(9),top-dp(13)),dp(2).toFloat(),dp(2).toFloat(),paint)
+        paint.color=Color.argb(70,255,255,255)
+        canvas.drawLine(x-dp(6).toFloat(),top-dp(16),x+dp(6).toFloat(),top-dp(16),paint)
+
+        if(charm) {
+            paint.color=Color.rgb(155,128,91)
+            canvas.drawLine(r.right-dp(16),bottom-dp(2),r.right-dp(10),bottom+dp(13),paint)
+            paint.color=Color.rgb(179,147,106)
+            canvas.drawCircle(r.right-dp(9),bottom+dp(16),dp(5).toFloat(),paint)
+            paint.color=Color.rgb(240,222,184)
+            canvas.drawCircle(r.right-dp(11),bottom+dp(14),1.5f*d,paint)
+        }
+    }
+
+    private fun lighten(c:Int,v:Float)=Color.rgb(
+        min(255,(Color.red(c)+(255-Color.red(c))*v).toInt()),
+        min(255,(Color.green(c)+(255-Color.green(c))*v).toInt()),
+        min(255,(Color.blue(c)+(255-Color.blue(c))*v).toInt()))
+    private fun darken(c:Int,v:Float)=Color.rgb(
+        max(0,(Color.red(c)*(1f-v)).toInt()),
+        max(0,(Color.green(c)*(1f-v)).toInt()),
+        max(0,(Color.blue(c)*(1f-v)).toInt()))
+    private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
+}
+
+
     var progress=.5f
     var capsuleColor=Color.rgb(91,137,143)
     var railColor=Color.rgb(145,153,151)
