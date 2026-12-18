@@ -820,6 +820,7 @@ class MainActivity : Activity() {
         restoringText=true
         if(::editor.isInitialized) editor.setText("")
         restoringText=false
+        if(::paperView.isInitialized) paperView.setWritingActive(false)
         persistNotes(); updateCounter(0); updateNoteMeta()
     }
     private fun openNote(n:NoteRecord) {
@@ -3159,7 +3160,7 @@ private class PaperView(context:Context):View(context) {
         super.onDraw(canvas)
         val w=width.toFloat()
         val h=height.toFloat()
-        canvas.drawColor(Color.rgb(35,36,38))
+        canvas.drawColor(deskColor)
 
         val left=dp(3).toFloat()
         val right=w-dp(3).toFloat()
