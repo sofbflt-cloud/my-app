@@ -2261,13 +2261,17 @@ class MainActivity : Activity() {
                 canvas.translate(margin.toFloat(),centeredTop-pageIndex*printableHeight)
                 layout.draw(canvas)
                 canvas.restore()
-                if(centerOnPage) {
-                    if(pageIndex==0) drawShareMachine(
-                        canvas,pageWidth,
-                        (topMargin+printableHeight*.58f),
-                        pageWidth*.5f
-                    )
-                } else if(pageIndex==caretPage) drawShareMachine(canvas,pageWidth,caretY,caretX)
+                if(showMachine) {
+                    if(centerOnPage) {
+                        if(pageIndex==0) drawShareMachine(
+                            canvas,pageWidth,
+                            (topMargin+printableHeight*.58f),
+                            pageWidth*.5f
+                        )
+                    } else if(pageIndex==caretPage) {
+                        drawShareMachine(canvas,pageWidth,caretY,caretX)
+                    }
+                }
 
                 pagePaint.shader=LinearGradient(margin.toFloat(),0f,(pageWidth-margin).toFloat(),0f,
                     Color.TRANSPARENT,Color.argb(35,Color.red(papers[selectedPaper].accent),
