@@ -2917,18 +2917,39 @@ private class TypewriterView(context:Context):View(context) {
     var hammerAngle=0f
         private set
     private var strikeAnimator: android.animation.ValueAnimator? = null
+    private var queuedStrikes=0
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     init { setLayerType(View.LAYER_TYPE_SOFTWARE,null) }
 
-    fun strike() {
-        strikeAnimator?.cancel()
-        strikeAnimator=android.animation.ValueAnimator.ofFloat(0f,-28f,12f,-4f,0f).apply {
-            duration=112L
-            interpolator=android.view.animation.LinearInterpolator()
+    /**
+     * Queued strikes keep pace with rapid input and multi-codepoint characters.
+     * Large paste events are capped so they cannot trigger hundreds of animations.
+     */
+    fun strike(count:Int=1) {
+        queuedStrikes=(queuedStrikes+count.coerceIn(1,12)).coerceAtMost(18)
+        if(strikeAnimator?.isRunning!=true) runNextStrike()
+    }
+
+    private fun runNextStrike() {
+        if(queuedStrikes<=0) {
+            strikeAnimator=null
+            hammerAngle=0f
+            invalidate()
+            return
+        }
+        queuedStrikes--
+        strikeAnimator=android.animation.ValueAnimator.ofFloat(0f,-30f,13f,-5f,0f).apply {
+            duration=92L
+            interpolator=android.view.animation.AccelerateDecelerateInterpolator()
             addUpdateListener { animator ->
                 hammerAngle=animator.animatedValue as Float
                 invalidate()
             }
+            addListener(object:android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation:android.animation.Animator) {
+                    runNextStrike()
+                }
+            })
             start()
         }
     }
@@ -3022,6 +3043,14 @@ private class TypewriterView(context:Context):View(context) {
         if(secondCharm) drawHangingCharm(canvas,r.left+dp(10).toFloat(),bottom,charmGlyph2,d,1)
     }
 
+
+    override fun onDetachedFromWindow() {
+        strikeAnimator?.cancel()
+        strikeAnimator=null
+        queuedStrikes=0
+        hammerAngle=0f
+        super.onDetachedFromWindow()
+    }
 
     private fun drawHangingCharm(canvas:Canvas,anchorX:Float,bottom:Float,glyph:String,d:Float,side:Int) {
         val charmY=bottom+(if(side==0) dp(18) else dp(26)).toFloat()
