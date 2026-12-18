@@ -2107,7 +2107,7 @@ class MainActivity : Activity() {
                 textSize=30f
                 typeface=Typeface.create("monospace",Typeface.NORMAL)
             }
-            val richContent:CharSequence=editor.text
+            val richContent:CharSequence=if(lampOn) content else editor.text
             val layout=StaticLayout.Builder.obtain(
                 richContent,0,richContent.length,textPaint,pageWidth-margin*2
             ).setAlignment(if(centerOnPage) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL)
@@ -2623,7 +2623,7 @@ class MainActivity : Activity() {
             return
         }
 
-        val richContent:CharSequence=editor.text
+        val richContent:CharSequence=if(lampOn) content else editor.text
         val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color=darken(overrideInk ?: inkColors[selectedInk],inkDarkness)
             textSize=(fontSize*.78f).coerceAtLeast(10f)
