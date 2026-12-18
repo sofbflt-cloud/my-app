@@ -32,9 +32,14 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
-      - name: Publish stable APK download
+      - name: Publish stable APK download (latest commit only)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "Paper & Ink - Latest Android APK" --notes "Automatically built from the main branch."
+          LATEST_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq '.sha')
+          if [ "$LATEST_SHA" != "$GITHUB_SHA" ]; then
+            echo "Skipping release upload because a newer main commit exists."
+            exit 0
+          fi
+          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "Paper & Ink - Latest Android APK" --notes "Latest successful build from the main branch."
           gh release upload android-latest app/build/outputs/apk/debug/app-debug.apk --clobber
