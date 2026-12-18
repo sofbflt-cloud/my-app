@@ -1579,7 +1579,9 @@ class MainActivity : Activity() {
             params.bottomMargin = 0
             railView.layoutParams = params
         }
-        val bottomPadding = (stage.height-targetY+dp(47)).toInt().coerceAtLeast(dp(72))
+        val bottomPadding = if(showMachine)
+            (stage.height-targetY+dp(47)).toInt().coerceAtLeast(dp(72))
+        else dp(92)
         if (editor.paddingBottom != bottomPadding) {
             editor.setPadding(dp(marginSize),dp(36),dp(marginSize),bottomPadding)
         }
@@ -2365,10 +2367,25 @@ private class PaperView(context:Context):View(context) {
     var spotlightX=.5f
     var spotlightY=0f
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-    private val fibers=(0 until 760).map { i ->
-        Triple(((i*73+19)%997)/997f,((i*191+47)%991)/991f,if(i%7==0)1.15f else .48f)
-    }
+    private var paperTexture:Bitmap?=null
+    private var paperTextureShader:BitmapShader?=null
     init { setLayerType(View.LAYER_TYPE_SOFTWARE,null) }
+
+    private fun ensurePaperTexture() {
+        if(paperTextureShader!=null) return
+        val size=256
+        val bitmap=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888)
+        val textureCanvas=Canvas(bitmap)
+        val texturePaint=Paint(Paint.ANTI_ALIAS_FLAG)
+        for(i in 0 until 180) {
+            val x=((i*73+19)%997)/997f*size
+            val y=((i*191+47)%991)/991f*size
+            texturePaint.color=if(i%4==0) Color.argb(15,104,89,65) else Color.argb(7,104,89,65)
+            textureCanvas.drawCircle(x,y,if(i%7==0) 1.3f else .55f,texturePaint)
+        }
+        paperTexture=bitmap
+        paperTextureShader=BitmapShader(bitmap,Shader.TileMode.REPEAT,Shader.TileMode.REPEAT)
+    }
 
     override fun onDraw(canvas:Canvas) {
         super.onDraw(canvas)
@@ -2408,11 +2425,12 @@ private class PaperView(context:Context):View(context) {
         canvas.drawRect(left,top,right,bottom,paint)
         paint.shader=null
 
-        // Fine paper grain, restrained so the text stays crisp.
-        fibers.forEachIndexed { i,p ->
-            paint.color=if(i%3==0) Color.argb(17,104,89,65) else Color.argb(9,104,89,65)
-            canvas.drawCircle(left+p.first*(right-left),top+p.second*(bottom-top),p.third,paint)
-        }
+        // The paper grain is cached once and tiled; typing only redraws the page effects.
+        ensurePaperTexture()
+        paint.shader=paperTextureShader
+        paint.color=Color.WHITE
+        canvas.drawRect(left,top,right,bottom,paint)
+        paint.shader=null
 
         paint.shader=RadialGradient(w*.47f,h*.48f,max(w,bottom-top)*.86f,
             intArrayOf(Color.argb(19,255,255,255),Color.TRANSPARENT,Color.argb(35,76,62,42)),
@@ -2587,6 +2605,13 @@ private class PaperView(context:Context):View(context) {
         canvas.drawPath(page,paint)
         paint.style=Paint.Style.FILL
         canvas.restore()
+    }
+
+    override fun onDetachedFromWindow() {
+        paperTexture?.recycle()
+        paperTexture=null
+        paperTextureShader=null
+        super.onDetachedFromWindow()
     }
 
     private fun lighten(c:Int,v:Float)=Color.rgb(
