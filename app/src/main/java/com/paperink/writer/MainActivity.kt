@@ -1792,6 +1792,14 @@ class MainActivity : Activity() {
             sheet.dismiss()
             sharePageImage()
         },LinearLayout.LayoutParams(-1,dp(44)).apply { bottomMargin=dp(8) })
+        panel.addView(pill("Centre writing on the page") {
+            sheet.dismiss()
+            sharePageImage(centerOnPage=true)
+        },LinearLayout.LayoutParams(-1,dp(44)).apply { bottomMargin=dp(8) })
+        panel.addView(pill("Vertical 9:16 story image") {
+            sheet.dismiss()
+            sharePageImage(centerOnPage=true,storyFormat=true)
+        },LinearLayout.LayoutParams(-1,dp(44)).apply { bottomMargin=dp(8) })
         panel.addView(pill("Export print-ready PDF") {
             sheet.dismiss()
             choosePdfSize()
@@ -1900,7 +1908,7 @@ class MainActivity : Activity() {
         if(showSecondCharm) drawCharm(bounds.left+10f*d,charmGlyphs[selectedCharm2],27f*d)
     }
 
-    private fun sharePageImage() {
+    private fun sharePageImage(centerOnPage:Boolean=false,storyFormat:Boolean=false) {
         val content=editor.text?.toString().orEmpty()
         if(content.isBlank()) {
             toast("Write something first")
@@ -1908,10 +1916,10 @@ class MainActivity : Activity() {
         }
         try {
             val pageWidth=1080
-            val pageHeight=1440
+            val pageHeight=if(storyFormat) 1920 else 1440
             val margin=104
-            val topMargin=142
-            val footer=90
+            val topMargin=if(storyFormat) 190 else 142
+            val footer=if(storyFormat) 120 else 90
             val textPaint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color=darken(overrideInk ?: inkColors[selectedInk],inkDarkness)
                 textSize=30f
@@ -1920,7 +1928,7 @@ class MainActivity : Activity() {
             val richContent:CharSequence=editor.text
             val layout=StaticLayout.Builder.obtain(
                 richContent,0,richContent.length,textPaint,pageWidth-margin*2
-            ).setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            ).setAlignment(if(centerOnPage) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL)
                 .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_RTL)
                 .setIncludePad(true)
                 .setLineSpacing(4f,1.04f)
@@ -2024,13 +2032,13 @@ class MainActivity : Activity() {
                         Color.green(papers[selectedPaper].accent),Color.blue(papers[selectedPaper].accent))
                     pagePaint.textSize=22f
                     pagePaint.typeface=Typeface.create("serif",Typeface.BOLD)
-                    canvas.drawText(title.take(48),margin.toFloat(),74f,pagePaint)
+                    canvas.drawText(title.take(48),margin.toFloat(),if(storyFormat) 100f else 74f,pagePaint)
                     pagePaint.color=Color.argb(100,Color.red(papers[selectedPaper].ink),
                         Color.green(papers[selectedPaper].ink),Color.blue(papers[selectedPaper].ink))
                     pagePaint.textSize=15f
                     pagePaint.typeface=Typeface.create("sans-serif",Typeface.NORMAL)
                     canvas.drawText(SimpleDateFormat("MMMM d, yyyy",Locale.getDefault()).format(Date(now())),
-                        margin.toFloat(),101f,pagePaint)
+                        margin.toFloat(),if(storyFormat) 129f else 101f,pagePaint)
                     if(photo!=null) {
                         val stampWidth=160f
                         val stampHeight=180f
@@ -2061,14 +2069,23 @@ class MainActivity : Activity() {
                     }
                 }
 
+                val centeredTop=if(centerOnPage && pageIndex==0 && layout.height<printableHeight)
+                    topMargin+(printableHeight-layout.height)/2f
+                else topMargin.toFloat()
                 canvas.save()
                 val contentClip=RectF(margin.toFloat(),topMargin.toFloat(),
                     (pageWidth-margin).toFloat(),(pageHeight-margin-footer).toFloat())
                 canvas.clipRect(contentClip)
-                canvas.translate(margin.toFloat(),(topMargin-pageIndex*printableHeight).toFloat())
+                canvas.translate(margin.toFloat(),centeredTop-pageIndex*printableHeight)
                 layout.draw(canvas)
                 canvas.restore()
-                if(pageIndex==caretPage) drawShareMachine(canvas,pageWidth,caretY,caretX)
+                if(centerOnPage) {
+                    if(pageIndex==0) drawShareMachine(
+                        canvas,pageWidth,
+                        (topMargin+printableHeight*.58f),
+                        pageWidth*.5f
+                    )
+                } else if(pageIndex==caretPage) drawShareMachine(canvas,pageWidth,caretY,caretX)
 
                 pagePaint.shader=LinearGradient(margin.toFloat(),0f,(pageWidth-margin).toFloat(),0f,
                     Color.TRANSPARENT,Color.argb(35,Color.red(papers[selectedPaper].accent),
@@ -2086,7 +2103,7 @@ class MainActivity : Activity() {
                     pageHeight-54f,pagePaint)
                 canvas.restore()
 
-                val file=File(directory,"paper-ink-page-"+now()+"-"+(pageIndex+1)+".png")
+                val file=File(directory,"paper-ink-"+(if(storyFormat) "story-" else "")+now()+"-"+(pageIndex+1)+".png")
                 FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG,96,it) }
                 bitmap.recycle()
                 uris.add(FileProvider.getUriForFile(this,"$packageName.fileprovider",file))
