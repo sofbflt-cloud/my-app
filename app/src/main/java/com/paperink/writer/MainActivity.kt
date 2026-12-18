@@ -753,6 +753,7 @@ class MainActivity : Activity() {
             setPadding(0,dp(5),0,dp(8))
         }
         listScroll.addView(list)
+        var redrawList: (() -> Unit)? = null
 
         fun renderTabs() {
             tabs.removeAllViews()
@@ -774,7 +775,7 @@ class MainActivity : Activity() {
                     setOnClickListener {
                         currentDividerFilter = if(name == "All") "" else name
                         renderTabs()
-                        renderList(search.text.toString())
+                        redrawList?.invoke()
                     }
                 }
                 tabs.addView(tab,LinearLayout.LayoutParams(-2,dp(34)).apply {
@@ -849,6 +850,7 @@ class MainActivity : Activity() {
                 }
             }
         }
+        redrawList = { renderList(search.text.toString()) }
 
         actions.addView(pill("+ New letter") {
             createNote()
