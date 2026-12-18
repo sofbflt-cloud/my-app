@@ -176,6 +176,7 @@ class MainActivity : Activity() {
     private val reqPhotoStamp = 8105
     private val reqRecoveryOut = 8106
     private val reqDividerRecoveryOut = 8107
+    private val reqGalleryPermission = 8108
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -1873,6 +1874,10 @@ class MainActivity : Activity() {
             sheet.dismiss()
             shareTextNote()
         },LinearLayout.LayoutParams(-1,dp(44)).apply { bottomMargin=dp(8) })
+        panel.addView(pill("Save page image to Gallery") {
+            sheet.dismiss()
+            savePageImageToGallery()
+        },LinearLayout.LayoutParams(-1,dp(44)).apply { bottomMargin=dp(8) })
         panel.addView(pill("Share the page as an image") {
             sheet.dismiss()
             sharePageImage()
@@ -1889,7 +1894,32 @@ class MainActivity : Activity() {
             sheet.dismiss()
             choosePdfSize()
         },LinearLayout.LayoutParams(-1,dp(44)))
-        sheet=showBottomSheet("Share letter",panel,.34f)
+        sheet=showBottomSheet("Share letter",panel,.46f)
+    }
+
+    private fun savePageImageToGallery() {
+        if(editor.text.isNullOrBlank()) {
+            toast("Write something first")
+            return
+        }
+        if(Build.VERSION.SDK_INT<29 &&
+            checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                reqGalleryPermission
+            )
+            return
+        }
+        sharePageImage(saveToGallery=true)
+    }
+
+    private fun safeImageName(value:String):String {
+        val cleaned=value
+            .replace(Regex("[^A-Za-z0-9 _-]"),"")
+            .trim()
+            .replace(Regex("\\s+"),"-")
+            .take(42)
+        return cleaned.ifBlank { "Paper-Ink-Letter" }
     }
 
     private fun shareTextNote() {
@@ -1993,7 +2023,11 @@ class MainActivity : Activity() {
         if(showSecondCharm) drawCharm(bounds.left+10f*d,charmGlyphs[selectedCharm2],27f*d)
     }
 
-    private fun sharePageImage(centerOnPage:Boolean=false,storyFormat:Boolean=false) {
+    private fun sharePageImage(
+        centerOnPage:Boolean=false,
+        storyFormat:Boolean=false,
+        saveToGallery:Boolean=false
+    ) {
         val content=editor.text?.toString().orEmpty()
         if(content.isBlank()) {
             toast("Write something first")
@@ -2029,6 +2063,9 @@ class MainActivity : Activity() {
             val title=note?.let { noteTitle(it) } ?: "Untitled letter"
             val directory=File(cacheDir,"shared-pages").apply { mkdirs() }
             val uris=ArrayList<Uri>()
+            var savedCount=0
+            val savedUris=ArrayList<Uri>()
+            val imageTitle=safeImageName(title)
             val photo=try {
                 note?.photoStampUri?.let { source -> decodePhotoForExport(Uri.parse(source),900) }
             } catch (_:Exception) { null }
@@ -2037,7 +2074,7 @@ class MainActivity : Activity() {
                 val bitmap=Bitmap.createBitmap(pageWidth,pageHeight,Bitmap.Config.ARGB_8888)
                 val canvas=Canvas(bitmap)
                 val paper=papers[selectedPaper].color
-                canvas.drawColor(deskColor)
+                canvas.drawColor(if(lampOn) Color.BLACK else Color.rgb(35,36,38))
                 val pageRect=RectF(26f,24f,(pageWidth-26).toFloat(),(pageHeight-24).toFloat())
                 val pagePaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color=paper
@@ -2192,12 +2229,65 @@ class MainActivity : Activity() {
                     pageHeight-54f,pagePaint)
                 canvas.restore()
 
-                val file=File(directory,"paper-ink-"+(if(storyFormat) "story-" else "")+now()+"-"+(pageIndex+1)+".png")
-                FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG,96,it) }
+                val fileName=imageTitle+"-"+(if(storyFormat) "Story-" else "Page-")+
+                    SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(Date())+
+                    "-"+(pageIndex+1)+".png"
+                if(saveToGallery) {
+                    val galleryUri=if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.Q) {
+                        val values=ContentValues().apply {
+                            put(MediaStore.Images.Media.DISPLAY_NAME,fileName)
+                            put(MediaStore.Images.Media.MIME_TYPE,"image/png")
+                            put(MediaStore.Images.Media.RELATIVE_PATH,
+                                Environment.DIRECTORY_PICTURES+"/Paper & Ink")
+                            put(MediaStore.Images.Media.IS_PENDING,1)
+                        }
+                        val destination=contentResolver.insert(
+                            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values
+                        ) ?: throw IllegalStateException("Could not create a Gallery image")
+                        try {
+                            val output=contentResolver.openOutputStream(destination)
+                                ?: throw IllegalStateException("Could not open the Gallery image")
+                            output.use {
+                                if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) {
+                                    throw IllegalStateException("PNG encoding failed")
+                                }
+                            }
+                            val complete=ContentValues().apply {
+                                put(MediaStore.Images.Media.IS_PENDING,0)
+                            }
+                            contentResolver.update(destination,complete,null,null)
+                        } catch(error:Exception) {
+                            contentResolver.delete(destination,null,null)
+                            throw error
+                        }
+                        destination
+                    } else {
+                        @Suppress("DEPRECATION")
+                        val legacy=MediaStore.Images.Media.insertImage(
+                            contentResolver,bitmap,fileName,"Paper & Ink page"
+                        ) ?: throw IllegalStateException("Gallery could not save the image")
+                        Uri.parse(legacy)
+                    }
+                    savedUris.add(galleryUri)
+                    savedCount++
+                } else {
+                    val file=File(directory,fileName)
+                    FileOutputStream(file).use {
+                        if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) {
+                            throw IllegalStateException("PNG encoding failed")
+                        }
+                    }
+                    uris.add(FileProvider.getUriForFile(this,"$packageName.fileprovider",file))
+                }
                 bitmap.recycle()
-                uris.add(FileProvider.getUriForFile(this,"$packageName.fileprovider",file))
             }
             photo?.recycle()
+            if(saveToGallery) {
+                toast(if(savedCount==1) "Saved image to Pictures / Paper & Ink"
+                    else "Saved $savedCount images to Pictures / Paper & Ink")
+                return
+            }
+            if(uris.isEmpty()) throw IllegalStateException("No page images were created")
 
             val send=Intent(Intent.ACTION_SEND_MULTIPLE).apply {
                 type="image/png"
@@ -2390,6 +2480,22 @@ class MainActivity : Activity() {
                 }
             }
         }.setNegativeButton("Cancel",null).show()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode:Int,
+        permissions:Array<out String>,
+        grantResults:IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if(requestCode==reqGalleryPermission) {
+            if(grantResults.isNotEmpty() &&
+                grantResults[0]==android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                savePageImageToGallery()
+            } else {
+                toast("Allow photo access to save the PNG to Gallery.")
+            }
+        }
     }
 
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
