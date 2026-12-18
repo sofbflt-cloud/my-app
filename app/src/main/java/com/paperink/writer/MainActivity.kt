@@ -1518,6 +1518,18 @@ class MainActivity : Activity() {
         },"Share your letter"))
     }
 
+    private fun decodePhotoForExport(uri:Uri,maxDimension:Int):Bitmap? {
+        val bounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it,null,bounds) }
+        val longest=max(bounds.outWidth,bounds.outHeight).coerceAtLeast(1)
+        var sample=1
+        while(longest/sample>maxDimension*2) sample*=2
+        val options=BitmapFactory.Options().apply { inSampleSize=sample }
+        return contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it,null,options)
+        }
+    }
+
     private fun sharePageImage() {
         val content=editor.text?.toString().orEmpty()
         if(content.isBlank()) {
@@ -1549,9 +1561,7 @@ class MainActivity : Activity() {
             val directory=File(cacheDir,"shared-pages").apply { mkdirs() }
             val uris=ArrayList<Uri>()
             val photo=try {
-                note?.photoStampUri?.let { source ->
-                    contentResolver.openInputStream(Uri.parse(source))?.use { BitmapFactory.decodeStream(it) }
-                }
+                note?.photoStampUri?.let { source -> decodePhotoForExport(Uri.parse(source),900) }
             } catch (_:Exception) { null }
 
             for(pageIndex in 0 until pageCount) {
