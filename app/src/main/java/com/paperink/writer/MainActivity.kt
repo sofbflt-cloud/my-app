@@ -2,8 +2,11 @@ package com.paperink.writer
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -14,9 +17,8 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
-import android.media.AudioManager
-import android.media.ToneGenerator
 import android.net.Uri
+import androidx.core.content.FileProvider
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputFilter
@@ -32,12 +34,15 @@ import android.view.WindowManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -47,7 +52,10 @@ import kotlin.math.min
 private data class PaperStyle(val name: String, val color: Int, val ink: Int, val accent: Int)
 private data class NoteRecord(
     val id: Long, var text: String, val createdAt: Long, var updatedAt: Long,
-    var divider: String = "Inbox", var deletedAt: Long = 0L
+    var divider: String = "Inbox", var deletedAt: Long = 0L,
+    var photoStampUri: String? = null,
+    var stampX: Float = .72f,
+    var stampY: Float = .43f
 )
 
 class MainActivity : Activity() {
@@ -106,6 +114,13 @@ class MainActivity : Activity() {
     private var currentDividerFilter = ""
     private var pdfSizeIndex = 0
     private var overrideInk: Int? = null
+    private var gardenEnabled = false
+    private var gardenStyle = 0
+    private var lampBeamWidth = 78
+    private var selectedSoundProfile = 1
+    private var bellEnabled = true
+    private var photoStampView: ImageView? = null
+    private var soundEngine: TypewriterSoundEngine? = null
     private var railOffsetY = 0f
     private var railCapsuleWidth = 86
     private var railCapsuleHeight = 36
@@ -120,6 +135,7 @@ class MainActivity : Activity() {
     private val reqBackupIn = 8102
     private val reqTextOut = 8103
     private val reqPdfOut = 8104
+    private val reqPhotoStamp = 8105
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -130,7 +146,7 @@ class MainActivity : Activity() {
         buildScreen()
         val latest = notes.filter { it.deletedAt == 0L }.maxByOrNull { it.updatedAt }
         if (latest == null) createNote() else openNote(latest)
-        tone = try { ToneGenerator(AudioManager.STREAM_SYSTEM, 18) } catch (_: Exception) { null }
+        soundEngine = try { TypewriterSoundEngine(this) } catch (_: Exception) { null }
         applyAppearance()
     }
 
@@ -233,54 +249,39 @@ class MainActivity : Activity() {
         stage.addView(railView,FrameLayout.LayoutParams(-1,dp(130),Gravity.TOP or Gravity.START))
 
         var dragStartX = 0f
-        var dragStartY = 0f
         var startProgress = railView.progress
-        var startOffset = railOffsetY
         var touchStartedAt = 0L
         var didDrag = false
         railView.setOnTouchListener { view,event ->
             when(event.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
                     dragStartX = event.rawX
-                    dragStartY = event.rawY
                     startProgress = railView.progress
-                    startOffset = railOffsetY
                     touchStartedAt = event.eventTime
                     didDrag = false
                     true
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - dragStartX
-                    val dy = event.rawY - dragStartY
-                    if (kotlin.math.abs(dx) > dp(5) || kotlin.math.abs(dy) > dp(5)) didDrag = true
-                    if (didDrag && kotlin.math.abs(dx) >= kotlin.math.abs(dy)) {
+                    if (kotlin.math.abs(dx) > dp(5)) didDrag = true
+                    if (didDrag) {
                         railFollowsCaret = false
                         railView.progress = (startProgress + dx / max(1,view.width) * 1.65f).coerceIn(0f,1f)
                         paperView.spotlightX = railView.progress
-                    } else if (didDrag) {
-                        val density = resources.displayMetrics.density
-                        railOffsetY = (startOffset + dy / density)
-                            .coerceIn(-(stage.height / density * .24f),stage.height / density * .22f)
-                        positionMachineAndEditor()
+                        railView.invalidate()
+                        paperView.invalidate()
                     }
-                    railView.invalidate()
-                    paperView.invalidate()
                     true
                 }
                 android.view.MotionEvent.ACTION_UP -> {
                     if (didDrag) {
                         persistSettings()
                         view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                    } else {
-                        val held = event.eventTime - touchStartedAt
-                        if (held >= 520L) {
-                            lampOn = !lampOn
-                            applyAppearance()
-                            toast(if(lampOn) "Night writing is on" else "Night writing is off")
-                        } else {
-                            toggleKeyboard()
-                        }
-                    }
+                    } else if (event.eventTime-touchStartedAt >= 520L) {
+                        lampOn = !lampOn
+                        applyAppearance()
+                        toast(if(lampOn) "Night writing is on" else "Night writing is off")
+                    } else toggleKeyboard()
                     true
                 }
                 android.view.MotionEvent.ACTION_CANCEL -> true
@@ -323,6 +324,8 @@ class MainActivity : Activity() {
             applyAppearance()
         }
         addTool("sound","Sound and touch") { showSoundStudio() }
+        addTool("file","File this letter") { fileCurrentNote() }
+        addTool("photo","Place a photo stamp") { pickPhotoStamp() }
         addTool("emoji","Emoji keyboard") { showEmojiPicker() }
         bar.layoutParams = ViewGroup.LayoutParams(-2,dp(50))
         barScroll.addView(bar)
@@ -363,7 +366,11 @@ class MainActivity : Activity() {
                     paperView.spotlightX = railView.progress
                     paperView.invalidate()
                     railView.invalidate()
-                    if (soundOn && count > 0) playKey()
+                    if (soundOn && count > 0) {
+                        val typed = s?.getOrNull((start+count-1).coerceAtLeast(start))
+                        if (typed == '\n') soundEngine?.playReturn(selectedSoundProfile,bellEnabled)
+                        else soundEngine?.playKey(selectedSoundProfile)
+                    }
                 }
             }
             override fun afterTextChanged(s: Editable?) = Unit
@@ -631,9 +638,14 @@ class MainActivity : Activity() {
             val a=JSONArray(prefs.getString("notes_json","[]") ?: "[]")
             for(i in 0 until a.length()) {
                 val o=a.optJSONObject(i) ?: continue
-                notes.add(NoteRecord(o.optLong("id",now()+i),o.optString("text",""),
+                notes.add(NoteRecord(
+                    o.optLong("id",now()+i),o.optString("text",""),
                     o.optLong("createdAt",now()),o.optLong("updatedAt",now()),
-                    o.optString("divider","Inbox"),o.optLong("deletedAt",0L)))
+                    o.optString("divider","Inbox"),o.optLong("deletedAt",0L),
+                    o.optString("photoStampUri","").takeIf { it.isNotBlank() },
+                    o.optDouble("stampX",.72).toFloat().coerceIn(.08f,.92f),
+                    o.optDouble("stampY",.43).toFloat().coerceIn(.12f,.86f)
+                ))
             }
             val d=JSONArray(prefs.getString("dividers_json","[]") ?: "[]")
             for(i in 0 until d.length()) {
@@ -646,6 +658,8 @@ class MainActivity : Activity() {
         notes.forEach { n -> a.put(JSONObject().apply {
             put("id",n.id); put("text",n.text); put("createdAt",n.createdAt)
             put("updatedAt",n.updatedAt); put("divider",n.divider); put("deletedAt",n.deletedAt)
+            put("photoStampUri",n.photoStampUri ?: "")
+            put("stampX",n.stampX.toDouble()); put("stampY",n.stampY.toDouble())
         }) }
         prefs.edit().putString("notes_json",a.toString())
             .putString("dividers_json",JSONArray(dividers).toString()).apply()
@@ -667,12 +681,12 @@ class MainActivity : Activity() {
         ruledPaper=prefs.getBoolean("ruled",false)
         embossedMark=prefs.getBoolean("embossed",false)
         showCharm=prefs.getBoolean("charm",true)
-        railOffsetY=prefs.getFloat("railOffsetY",0f)
-        railCapsuleWidth=prefs.getInt("railCapsuleWidth",86).coerceIn(66,118)
-        railCapsuleHeight=prefs.getInt("railCapsuleHeight",36).coerceIn(26,48)
-        railThickness=prefs.getInt("railThickness",6).coerceIn(3,14)
+        gardenEnabled=prefs.getBoolean("gardenEnabled",false)
+        gardenStyle=prefs.getInt("gardenStyle",0).coerceIn(0,3)
+        lampBeamWidth=prefs.getInt("beamWidth",78).coerceIn(28,100)
+        selectedSoundProfile=prefs.getInt("soundProfile",1).coerceIn(0,2)
+        bellEnabled=prefs.getBoolean("bellEnabled",true)
         railFollowsCaret=prefs.getBoolean("railFollowsCaret",true)
-        paperCurve=prefs.getInt("paperCurve",48).coerceIn(18,82)
         overrideInk=if(prefs.contains("customInk")) prefs.getInt("customInk",Color.BLACK) else null
     }
     private fun persistSettings() {
@@ -682,14 +696,20 @@ class MainActivity : Activity() {
             .putInt("warmth",lampWarmth).putInt("intensity",lampIntensity).putBoolean("sound",soundOn)
             .putBoolean("curved",curvedPaper).putBoolean("ruled",ruledPaper)
             .putBoolean("embossed",embossedMark).putBoolean("charm",showCharm).putBoolean("crossOut",correctionCrossOut)
-            .putFloat("railOffsetY",railOffsetY).putInt("railCapsuleWidth",railCapsuleWidth)
-            .putInt("railCapsuleHeight",railCapsuleHeight).putInt("railThickness",railThickness)
-            .putBoolean("railFollowsCaret",railFollowsCaret).putInt("paperCurve",paperCurve)
+            .putBoolean("gardenEnabled",gardenEnabled).putInt("gardenStyle",gardenStyle)
+            .putInt("beamWidth",lampBeamWidth).putInt("soundProfile",selectedSoundProfile)
+            .putBoolean("bellEnabled",bellEnabled).putBoolean("railFollowsCaret",railFollowsCaret)
         if (overrideInk!=null) e.putInt("customInk",overrideInk!!) else e.remove("customInk")
         e.apply()
     }
     private fun activeNote()=notes.firstOrNull { it.id==activeId && it.deletedAt==0L }
     private fun createNote() {
+        if (notes.count { it.deletedAt==0L } >= 3) {
+            toast("The Box can hold three active letters in this edition.")
+            return
+        }
+        photoStampView?.let { stage.removeView(it) }
+        photoStampView = null
         val n=NoteRecord(now(),"",now(),now())
         notes.add(n); activeId=n.id
         restoringText=true
@@ -702,6 +722,7 @@ class MainActivity : Activity() {
         editor.setText(n.text); editor.setSelection(editor.text.length)
         restoringText=false; updateCounter(n.text.length); updateNoteMeta()
         railView.progress=.5f; railView.invalidate()
+        stage.post { applyPhotoStamp(n) }
     }
     private fun saveActive(text:String) {
         val n=activeNote() ?: return
@@ -1255,6 +1276,8 @@ class MainActivity : Activity() {
                         notes.forEach { n -> a.put(JSONObject().apply {
                             put("id",n.id); put("text",n.text); put("createdAt",n.createdAt)
                             put("updatedAt",n.updatedAt); put("divider",n.divider); put("deletedAt",n.deletedAt)
+                            put("photoStampUri",n.photoStampUri ?: "")
+                            put("stampX",n.stampX.toDouble()); put("stampY",n.stampY.toDouble())
                         }) }
                         put("notes",a)
                     }
@@ -1265,9 +1288,14 @@ class MainActivity : Activity() {
                     val imported=mutableListOf<NoteRecord>()
                     for(i in 0 until a.length()) {
                         val n=a.optJSONObject(i) ?: continue
-                        imported.add(NoteRecord(n.optLong("id",now()+i),n.optString("text",""),
+                        imported.add(NoteRecord(
+                            n.optLong("id",now()+i),n.optString("text",""),
                             n.optLong("createdAt",now()),n.optLong("updatedAt",now()),
-                            n.optString("divider","Inbox"),n.optLong("deletedAt",0L)))
+                            n.optString("divider","Inbox"),n.optLong("deletedAt",0L),
+                            n.optString("photoStampUri","").takeIf { it.isNotBlank() },
+                            n.optDouble("stampX",.72).toFloat().coerceIn(.08f,.92f),
+                            n.optDouble("stampY",.43).toFloat().coerceIn(.12f,.86f)
+                        ))
                     }
                     val existing=notes.map { it.id }.toSet()
                     notes.addAll(imported.filter { !existing.contains(it.id) })
@@ -1369,8 +1397,9 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         pendingSave?.let { saveHandler.removeCallbacks(it) }
         pendingSave = null
-        try { tone?.release() } catch (_:Exception) { }
-        tone=null; super.onDestroy()
+        try { soundEngine?.release() } catch (_:Exception) { }
+        soundEngine=null
+        super.onDestroy()
     }
 }
 
