@@ -11,8 +11,8 @@ android {
         applicationId = "com.paperink.writer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.3.20-android"
+        versionCode = 6
+        versionName = "1.3.21-android"
     }
 
     buildTypes {
