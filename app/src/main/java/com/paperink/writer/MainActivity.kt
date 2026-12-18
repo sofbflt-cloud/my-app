@@ -417,7 +417,7 @@ class MainActivity : Activity() {
                     railView.invalidate()
                     if(count>0) applyInkCharacterStyles(editor.text,start,start+count)
                     if(count>0) {
-                        railView.strike()
+                        railView.strike(countInsertedGraphemes(s,start,count))
                         performKeyHaptic()
                         if(soundOn) {
                             val typed=s?.getOrNull((start+count-1).coerceAtLeast(start))
@@ -496,14 +496,25 @@ class MainActivity : Activity() {
         if(start>=end) return
         val oldSpans=editable.getSpans(start,end,android.text.style.ForegroundColorSpan::class.java)
         oldSpans.forEach { editable.removeSpan(it) }
-        val base=darken(overrideInk ?: inkColors[selectedInk],inkDarkness)
+
+        // Each ribbon has its own character: Clean is even, while Fresh,
+        // Seasoned and Worn retain increasingly visible ink variation.
+        val base=if(lampOn) Color.rgb(255,226,174)
+            else darken(overrideInk ?: inkColors[selectedInk],inkDarkness)
         val red=Color.red(base)
         val green=Color.green(base)
         val blue=Color.blue(base)
+        val variationRadius=when(selectedInk) {
+            0 -> 2
+            1 -> 3
+            2 -> 5
+            else -> 0
+        }
         for(index in start until end) {
             val character=editable[index]
             if(character.isWhitespace() || character=='\u0336') continue
-            val variation=((index*37 + character.code*13)%9)-4
+            val variation=if(variationRadius==0) 0 else
+                ((index*37 + character.code*13)%(variationRadius*2+1))-variationRadius
             val factor=(100+variation)/100f
             val shade=Color.rgb(
                 (red*factor).toInt().coerceIn(0,255),
@@ -515,6 +526,23 @@ class MainActivity : Activity() {
                 index,index+1,
                 android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
+        }
+    }
+
+    private fun countInsertedGraphemes(text:CharSequence?,start:Int,count:Int):Int {
+        if(text==null || count<=0) return 0
+        val safeStart=start.coerceIn(0,text.length)
+        val safeEnd=(start+count).coerceIn(safeStart,text.length)
+        if(safeStart>=safeEnd) return 0
+        return try {
+            val iterator=android.icu.text.BreakIterator.getCharacterInstance(Locale.getDefault())
+            iterator.setText(text.subSequence(safeStart,safeEnd).toString())
+            var total=0
+            iterator.first()
+            while(iterator.next()!=android.icu.text.BreakIterator.DONE) total++
+            total.coerceAtLeast(1)
+        } catch (_:Exception) {
+            safeEnd-safeStart
         }
     }
 
@@ -1670,7 +1698,9 @@ class MainActivity : Activity() {
         paperView.paperMarkGlyph = paperMarkGlyphs[selectedPaperMark]
         val ink = overrideInk ?: inkColors[selectedInk]
         paperView.inkColor = ink
-        editor.setTextColor(darken(ink,inkDarkness))
+        editor.setTextColor(if(lampOn) Color.rgb(255,226,174) else darken(ink,inkDarkness))
+        if(lampOn) editor.setShadowLayer(dp(5).toFloat(),0f,0f,Color.argb(175,255,207,135))
+        else editor.setShadowLayer(0f,0f,0f,Color.TRANSPARENT)
         applyInkCharacterStyles(editor.text)
         editor.textSize = fontSize.toFloat()
         editor.typeface = Typeface.create("monospace",Typeface.NORMAL)
@@ -1871,8 +1901,9 @@ class MainActivity : Activity() {
                 textSize=30f
                 typeface=Typeface.create("monospace",Typeface.NORMAL)
             }
+            val richContent:CharSequence=editor.text
             val layout=StaticLayout.Builder.obtain(
-                content,0,content.length,textPaint,pageWidth-margin*2
+                richContent,0,richContent.length,textPaint,pageWidth-margin*2
             ).setAlignment(Layout.Alignment.ALIGN_NORMAL)
                 .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_RTL)
                 .setIncludePad(true)
