@@ -409,6 +409,7 @@ class MainActivity : Activity() {
                     railView.invalidate()
                     if(count>0) {
                         railView.strike()
+                        performKeyHaptic()
                         if(soundOn) {
                             val typed=s?.getOrNull((start+count-1).coerceAtLeast(start))
                             if(typed=='\n') soundEngine?.playReturn(selectedSoundProfile,bellEnabled)
@@ -501,6 +502,16 @@ class MainActivity : Activity() {
                 android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
         }
+    }
+
+    private fun performKeyHaptic() {
+        if(!hapticsEnabled || !::editor.isInitialized) return
+        val constant=when(hapticStrength) {
+            0 -> android.view.HapticFeedbackConstants.CLOCK_TICK
+            2 -> android.view.HapticFeedbackConstants.CONTEXT_CLICK
+            else -> android.view.HapticFeedbackConstants.KEYBOARD_TAP
+        }
+        editor.performHapticFeedback(constant)
     }
 
     private fun updateCounter(count:Int) { if (::counter.isInitialized) counter.text="$count / 8 000" }
@@ -1204,7 +1215,7 @@ class MainActivity : Activity() {
     }
     private fun showCapsuleStudio() {
         val p=studioPanel()
-        p.addView(section("YOUR CAPSULE"))
+        p.addView(section("CAPSULE COLLECTION"))
         capsuleNames.forEachIndexed { i,name ->
             p.addView(choiceRow(name,i==selectedCapsule) {
                 selectedCapsule=i
@@ -1218,17 +1229,24 @@ class MainActivity : Activity() {
                 applyAppearance()
             })
         }
-        p.addView(section("FOLLOW THE WORDS"))
+        p.addView(section("19 CHARMS · PEGBOARD"))
+        p.addView(toggleRow("Show charm on the capsule",showCharm) {
+            showCharm=it
+            applyAppearance()
+        })
+        charmNames.forEachIndexed { i,name ->
+            p.addView(choiceRow(charmGlyphs[i]+"   "+name,selectedCharm==i) {
+                selectedCharm=i
+                showCharm=true
+                applyAppearance()
+            })
+        }
+        p.addView(section("MOVEMENT"))
         p.addView(toggleRow("Follow the writing cursor",railFollowsCaret) {
             railFollowsCaret=it
             persistSettings()
         })
-        p.addView(section("LITTLE CHARM"))
-        p.addView(toggleRow("Hang a charm from the capsule",showCharm) {
-            showCharm=it
-            applyAppearance()
-        })
-        showPanel("Capsule & rail",p)
+        showPanel("Capsule & charms",p)
     }
 
     private fun showLampStudio() {
@@ -1266,13 +1284,32 @@ class MainActivity : Activity() {
             p.addView(choiceRow(name,selectedSoundProfile==i) {
                 selectedSoundProfile=i
                 persistSettings()
-                soundEngine?.playKey(selectedSoundProfile,.85f)
+                soundEngine?.playKey(selectedSoundProfile,.9f)
             })
         }
+        p.addView(choiceRow("Test return and bell",false) {
+            soundEngine?.playReturn(selectedSoundProfile,bellEnabled)
+        })
         p.addView(toggleRow("Return bell",bellEnabled) {
             bellEnabled=it
             persistSettings()
             if(it) soundEngine?.playReturn(selectedSoundProfile,true)
+        })
+        p.addView(section("TOUCH FEEDBACK"))
+        p.addView(toggleRow("Mechanical haptics",hapticsEnabled) {
+            hapticsEnabled=it
+            persistSettings()
+        })
+        listOf("Soft","Normal","Strong").forEachIndexed { i,name ->
+            p.addView(choiceRow(name,hapticStrength==i) {
+                hapticStrength=i
+                persistSettings()
+                performKeyHaptic()
+            })
+        }
+        p.addView(choiceRow("No sound? Open Android sound settings",false) {
+            try { startActivity(Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)) }
+            catch (_:Exception) { toast("Check your phone media volume and silent mode.") }
         })
         p.addView(section("CORRECTIONS"))
         p.addView(toggleRow("Keep deleted letters crossed out",correctionCrossOut) {
@@ -1297,35 +1334,70 @@ class MainActivity : Activity() {
                 applyAppearance()
             })
         }
-        p.addView(section("PHOTO STAMP"))
-        p.addView(choiceRow("Choose a photo",false) { pickPhotoStamp() })
-        p.addView(choiceRow("Remove photo stamp",false) { clearPhotoStamp() })
-        p.addView(section("LETTER DETAILS"))
+        p.addView(section("PAPER MARK COLLECTION"))
         p.addView(toggleRow("Emboss a paper mark",embossedMark) {
             embossedMark=it
             applyAppearance()
         })
-        p.addView(toggleRow("Hang a charm from the rail",showCharm) {
-            showCharm=it
-            applyAppearance()
-        })
+        paperMarkNames.forEachIndexed { i,name ->
+            p.addView(choiceRow(paperMarkGlyphs[i]+"   "+name,selectedPaperMark==i) {
+                selectedPaperMark=i
+                embossedMark=true
+                applyAppearance()
+            })
+        }
+        p.addView(section("PHOTO STAMP"))
+        p.addView(choiceRow("Choose a photo",false) { pickPhotoStamp() })
+        p.addView(choiceRow("Remove photo stamp",false) { clearPhotoStamp() })
         showPanel("Garden & keepsakes",p)
     }
 
     private fun showSettingsSearch() {
         val p=studioPanel()
-        val input=EditText(this).apply { hint="Search settings"; setSingleLine(true); textSize=14f }
-        p.addView(input)
-        val results=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-        p.addView(results)
-        val all=listOf("Paper & margins","Ribbon & ink","Capsule & rail","Lamp warmth and intensity","Mechanical sounds","Backup and restore")
-        val actions=listOf<()->Unit>({showPaperStudio()},{showRibbonStudio()},{showCapsuleStudio()},{showLampStudio()},{showSoundStudio()},{showBackupMenu()})
-        fun render(q:String) {
-            results.removeAllViews()
-            all.forEachIndexed { i,name -> if(name.contains(q,true)) results.addView(choiceRow(name,false) { actions[i]() }) }
+        val input=EditText(this).apply {
+            hint="Search every setting"
+            setSingleLine(true)
+            textSize=14f
+            background=rounded(Color.rgb(250,248,242),Color.rgb(226,221,210))
+            setPadding(dp(12),0,dp(12),0)
         }
-        render("")
+        val results=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        p.addView(input,LinearLayout.LayoutParams(-1,dp(44)))
+        p.addView(results)
+        val entries=listOf(
+            "Paper collection and page shape" to { showPaperStudio() },
+            "Type size and writing margins" to { showPaperStudio() },
+            "Ribbon and ink character" to { showRibbonStudio() },
+            "Capsule collection and rail finish" to { showCapsuleStudio() },
+            "Charms and pegboard" to { showCapsuleStudio() },
+            "Night lamp and beam" to { showLampStudio() },
+            "Paper gardens and flowers" to { showDecorStudio() },
+            "Embossed paper marks" to { showDecorStudio() },
+            "Photo stamps" to { showDecorStudio() },
+            "Mechanical key sounds and bell" to { showSoundStudio() },
+            "Haptic feedback" to { showSoundStudio() },
+            "Corrections and crossed-out letters" to { showSoundStudio() },
+            "Find text in this letter" to { showFindInLetter() },
+            "Box, monthly groups and dividers" to { showBox() },
+            "Recently Deleted" to { showTrash() },
+            "Backup and restore" to { showBackupMenu() },
+            "Print-ready PDF and page size" to { choosePdfSize() },
+            "Emoji picker" to { showEmojiPicker() },
+            "Letter actions" to { showNoteActions() }
+        )
+        fun render(query:String) {
+            results.removeAllViews()
+            val filtered=entries.filter { it.first.contains(query.trim(),true) }
+            if(filtered.isEmpty()) {
+                results.addView(label("No settings found.",12f,Color.GRAY))
+            } else {
+                filtered.forEach { (name,action) ->
+                    results.addView(choiceRow(name,false) { action() })
+                }
+            }
+        }
         input.addTextChangedListener(watcher { render(it) })
+        render("")
         showPanel("Find a setting",p)
     }
 
