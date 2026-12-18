@@ -66,11 +66,11 @@ private data class NoteRecord(
 
 class MainActivity : Activity() {
     private val papers = listOf(
-        PaperStyle("Ivory", Color.rgb(247,242,227), Color.rgb(57,53,44), Color.rgb(128,143,123)),
-        PaperStyle("Sky", Color.rgb(225,239,245), Color.rgb(48,58,62), Color.rgb(95,143,166)),
-        PaperStyle("Sage", Color.rgb(233,237,221), Color.rgb(54,62,49), Color.rgb(123,143,109)),
-        PaperStyle("Linen", Color.rgb(231,219,199), Color.rgb(63,53,43), Color.rgb(157,126,91)),
-        PaperStyle("Night", Color.rgb(42,42,40), Color.rgb(236,229,211), Color.rgb(188,158,111))
+        PaperStyle("Ivory", Color.rgb(250,248,240), Color.rgb(52,51,47), Color.rgb(128,143,123)),
+        PaperStyle("Sky", Color.rgb(237,245,248), Color.rgb(48,58,62), Color.rgb(95,143,166)),
+        PaperStyle("Sage", Color.rgb(239,242,232), Color.rgb(54,62,49), Color.rgb(123,143,109)),
+        PaperStyle("Linen", Color.rgb(244,236,222), Color.rgb(63,53,43), Color.rgb(157,126,91)),
+        PaperStyle("Night", Color.rgb(42,43,45), Color.rgb(236,229,211), Color.rgb(188,158,111))
     )
     private val capsuleNames = listOf(
         "Classic","Sea glass","Sage","Rose","Leather","Meteor","Moss",
@@ -379,18 +379,22 @@ class MainActivity : Activity() {
     }
 
     private fun buildBottomDock() {
+        // Floating toolbar: it sits on the paper and stays just above the keyboard.
         val frame=FrameLayout(this).apply {
             clipChildren=false
             clipToPadding=false
             setBackgroundColor(Color.TRANSPARENT)
+            isClickable=false
         }
-        root.addView(frame,LinearLayout.LayoutParams(-1,dp(70)))
+        stage.addView(frame,FrameLayout.LayoutParams(-1,-1))
 
+        val dockWidth=min(resources.displayMetrics.widthPixels-dp(24),dp(380)).coerceAtLeast(dp(280))
         val scroll=HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled=false
-            isFillViewport=false
+            isFillViewport=true
+            overScrollMode=View.OVER_SCROLL_NEVER
             clipToPadding=false
-            setPadding(dp(7),dp(2),dp(7),dp(2))
+            setPadding(dp(2),dp(2),dp(2),dp(2))
             setBackgroundColor(Color.TRANSPARENT)
         }
         val bar=LinearLayout(this).apply {
@@ -398,42 +402,43 @@ class MainActivity : Activity() {
             gravity=Gravity.CENTER
             setPadding(dp(7),dp(5),dp(7),dp(5))
             background=android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius=dp(28).toFloat()
-                setColor(Color.argb(246,247,245,238))
-                setStroke(dp(1),Color.rgb(229,225,216))
+                cornerRadius=dp(29).toFloat()
+                setColor(Color.argb(249,250,249,244))
+                setStroke(dp(1),Color.rgb(229,226,217))
             }
-            elevation=dp(8).toFloat()
+            elevation=dp(9).toFloat()
         }
         fun addDock(icon:String,description:String,action:()->Unit):IconToolButton {
             val button=IconToolButton(this,icon,description,action).apply {
                 background=android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(Color.argb(48,88,98,87)),
+                    android.content.res.ColorStateList.valueOf(Color.argb(48,83,91,82)),
                     android.graphics.drawable.GradientDrawable().apply {
                         shape=android.graphics.drawable.GradientDrawable.OVAL
                         setColor(Color.TRANSPARENT)
                     },null
                 )
             }
-            bar.addView(button,LinearLayout.LayoutParams(dp(40),dp(46)).apply {
+            bar.addView(button,LinearLayout.LayoutParams(0,dp(46),1f).apply {
                 leftMargin=dp(1)
                 rightMargin=dp(1)
             })
             return button
         }
 
-        addDock("box","Open Box") { showBox() }
-        addDock("paper","Paper and page") { showPaperStudio() }
-        addDock("ribbon","Ink and ribbon") { showRibbonStudio() }
-        addDock("flower","Capsule and charms") { showCapsuleStudio() }
-        lampDockButton=addDock("lamp","Turn the lamp on or off") { toggleLampDirectly() }
-        addDock("emoji","Open phone emoji keyboard") { openSystemEmojiKeyboard() }
-        addDock("save","Save page to Gallery") { savePageImageToGallery() }
+        // Order follows the reference dock from left to right.
         addDock("share","Share or export page") { shareNote() }
+        addDock("save","Save page to Gallery") { savePageImageToGallery() }
+        addDock("emoji","Open phone emoji keyboard") { openSystemEmojiKeyboard() }
+        lampDockButton=addDock("lamp","Turn the lamp on or off") { toggleLampDirectly() }
+        addDock("flower","Capsule and charms") { showCapsuleStudio() }
+        addDock("ribbon","Ink and ribbon") { showRibbonStudio() }
+        addDock("paper","Paper and page") { showPaperStudio() }
+        addDock("box","Open Box") { showBox() }
 
-        scroll.addView(bar,ViewGroup.LayoutParams(-2,dp(56)))
-        frame.addView(scroll,FrameLayout.LayoutParams(-1,dp(60),Gravity.CENTER).apply {
-            leftMargin=dp(5)
-            rightMargin=dp(5)
+        scroll.addView(bar,ViewGroup.LayoutParams(-1,dp(56)))
+        frame.addView(scroll,FrameLayout.LayoutParams(dockWidth,dp(60),
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin=dp(12)
         })
         updateLampDockState()
     }
@@ -1775,7 +1780,7 @@ class MainActivity : Activity() {
     private fun applyAppearance() {
         if(!::root.isInitialized || !::editor.isInitialized) return
         val paper = papers[selectedPaper]
-        val desk = if(lampOn) Color.BLACK else Color.rgb(35,36,38)
+        val desk = if(lampOn) Color.rgb(9,10,12) else Color.rgb(35,36,38)
         root.setBackgroundColor(desk)
         stage.setBackgroundColor(desk)
         paperView.paperColor = paper.color
@@ -3167,95 +3172,90 @@ private class PaperView(context:Context):View(context) {
         val right=w-dp(3).toFloat()
         val top=dp(3).toFloat()
         val bottom=h-dp(3).toFloat()
-        val radius=dp(if(curved) cornerRadiusDp else 15).toFloat()+writingCurl*dp(9)
+        // Keep the top edge clean and almost straight; typing introduces a gentle sheet bow.
+        val radius=dp(if(curved) cornerRadiusDp.coerceIn(10,18) else 9).toFloat()
+        val sideBend=dp(18)*writingCurl
+        val topLift=dp(7)*writingCurl
 
         val page=Path().apply {
-            moveTo(left+radius,top)
-            lineTo(right-radius,top)
-            quadTo(right,top,right,top+radius)
-            val curl=dp(34)*writingCurl
-            lineTo(right,bottom-curl)
-            quadTo(right,bottom,right-curl,bottom)
-            lineTo(left,bottom)
-            lineTo(left,top+radius)
-            quadTo(left,top,left+radius,top)
+            moveTo(left+radius,top+topLift*.22f)
+            cubicTo(left+radius*.55f,top-topLift*.30f,
+                right-radius*.55f,top-topLift*.30f,right-radius,top+topLift*.22f)
+            quadTo(right,top+topLift*.22f,right,top+radius)
+            cubicTo(right-sideBend,top+h*.36f,right-sideBend,top+h*.66f,right,bottom-radius)
+            quadTo(right,bottom,right-radius,bottom)
+            lineTo(left+radius,bottom)
+            quadTo(left,bottom,left,bottom-radius)
+            cubicTo(left+sideBend,top+h*.66f,left+sideBend,top+h*.36f,left,top+radius)
+            quadTo(left,top+topLift*.22f,left+radius,top+topLift*.22f)
             close()
         }
 
-        // A soft shadow separates the sheet from the graphite desk.
+        // A natural soft shadow with a narrow paper edge, not a dark frame.
         paint.shader=null
         paint.color=paperColor
-        paint.setShadowLayer(dp(17).toFloat(),0f,dp(8).toFloat(),Color.argb(142,0,0,0))
+        paint.setShadowLayer(dp(13).toFloat(),0f,dp(5).toFloat(),Color.argb(104,0,0,0))
         canvas.drawPath(page,paint)
         paint.clearShadowLayer()
 
         canvas.save()
         canvas.clipPath(page)
 
-        paint.shader=LinearGradient(left,top,right,bottom,
-            lighten(paperColor,.065f),paperColor,Shader.TileMode.CLAMP)
+        val lowerTone=Color.rgb(
+            (Color.red(paperColor)*.985f).toInt(),
+            (Color.green(paperColor)*.985f).toInt(),
+            (Color.blue(paperColor)*.985f).toInt()
+        )
+        paint.shader=LinearGradient(left,top,left,bottom,
+            intArrayOf(lighten(paperColor,.035f),paperColor,lowerTone),
+            floatArrayOf(0f,.68f,1f),Shader.TileMode.CLAMP)
         canvas.drawRect(left,top,right,bottom,paint)
         paint.shader=null
 
-        // The paper grain is cached once and tiled; typing only redraws the page effects.
+        // Fine paper grain, subtle enough to keep the sheet clean on a phone display.
         ensurePaperTexture()
         paint.shader=paperTextureShader
         paint.color=Color.WHITE
         canvas.drawRect(left,top,right,bottom,paint)
         paint.shader=null
 
-        paint.shader=RadialGradient(w*.47f,h*.48f,max(w,bottom-top)*.86f,
-            intArrayOf(Color.argb(19,255,255,255),Color.TRANSPARENT,Color.argb(35,76,62,42)),
-            floatArrayOf(0f,.67f,1f),Shader.TileMode.CLAMP)
+        paint.shader=RadialGradient(w*.50f,h*.46f,max(w,bottom-top)*.92f,
+            intArrayOf(Color.argb(12,255,255,255),Color.TRANSPARENT,Color.argb(15,76,65,49)),
+            floatArrayOf(0f,.72f,1f),Shader.TileMode.CLAMP)
         canvas.drawRect(left,top,right,bottom,paint)
         paint.shader=null
 
-        // Shallow folded edges give the sheet a real, slightly curved profile.
-        paint.shader=LinearGradient(left,0f,left+dp(25),0f,
-            Color.argb(38,72,60,43),Color.TRANSPARENT,Shader.TileMode.CLAMP)
-        canvas.drawRect(left,top,left+dp(25),bottom,paint)
-        paint.shader=LinearGradient(right,0f,right-dp(29),0f,
-            Color.argb(44,72,60,43),Color.TRANSPARENT,Shader.TileMode.CLAMP)
-        canvas.drawRect(right-dp(29),top,right,bottom,paint)
+        // A restrained side falloff emphasizes the paper volume without curling its top corners.
+        paint.shader=LinearGradient(left,0f,left+dp(13),0f,
+            Color.argb(18,72,65,53),Color.TRANSPARENT,Shader.TileMode.CLAMP)
+        canvas.drawRect(left,top,left+dp(13),bottom,paint)
+        paint.shader=LinearGradient(right,0f,right-dp(13),0f,
+            Color.argb(18,72,65,53),Color.TRANSPARENT,Shader.TileMode.CLAMP)
+        canvas.drawRect(right-dp(13),top,right,bottom,paint)
         paint.shader=null
 
         if(writingCurl>.02f) {
-            val curl=dp(34)*writingCurl
+            // A small rolling highlight follows the curved sheet edge while typing.
+            val curl=dp(24)*writingCurl
             val foldedCorner=Path().apply {
                 moveTo(right-curl,bottom)
-                lineTo(right,bottom-curl)
+                quadTo(right-curl*.20f,bottom-curl*.12f,right,bottom-curl)
                 lineTo(right,bottom)
                 close()
             }
             paint.shader=LinearGradient(right-curl,bottom-curl,right,bottom,
-                intArrayOf(Color.argb(0,65,55,42),Color.argb((55*writingCurl).toInt(),65,55,42)),
+                intArrayOf(Color.argb(0,65,55,42),Color.argb((34*writingCurl).toInt(),65,55,42)),
                 null,Shader.TileMode.CLAMP)
             canvas.drawPath(foldedCorner,paint)
             paint.shader=null
-            paint.color=Color.argb((125*writingCurl).toInt(),255,255,255)
+            paint.color=Color.argb((72*writingCurl).toInt(),255,255,255)
             paint.style=Paint.Style.STROKE
             paint.strokeWidth=dp(1).toFloat()
-            canvas.drawLine(right-curl,bottom,right,bottom-curl,paint)
+            canvas.drawPath(Path().apply {
+                moveTo(right-curl,bottom)
+                quadTo(right-curl*.20f,bottom-curl*.12f,right,bottom-curl)
+            },paint)
             paint.style=Paint.Style.FILL
-        }
-
-        if(curved) {
-            val fold=Path().apply {
-                moveTo(left,top+radius*.32f)
-                quadTo(left+radius*.08f,top+radius*.05f,left+radius*.56f,top)
-                moveTo(right-radius*.56f,top)
-                quadTo(right-radius*.08f,top+radius*.05f,right,top+radius*.32f)
-            }
-            paint.color=Color.argb(88,255,255,255)
-            paint.style=Paint.Style.STROKE
-            paint.strokeWidth=dp(1).toFloat()
-            canvas.drawPath(fold,paint)
-            paint.style=Paint.Style.FILL
-            paint.shader=LinearGradient(right-dp(62),top,right,top,
-                intArrayOf(Color.TRANSPARENT,Color.argb(18,68,56,39),Color.argb(52,68,56,39)),
-                null,Shader.TileMode.CLAMP)
-            canvas.drawRect(right-dp(62),top,right,bottom,paint)
-            paint.shader=null
         }
 
         if(gardenEnabled) {
@@ -3342,7 +3342,7 @@ private class PaperView(context:Context):View(context) {
         if(lampOn) {
             // First lower the whole sheet into the night, then reveal a broad
             // cone of warm light from the hammer position up the page.
-            paint.color=Color.argb(218,9,10,12)
+            paint.color=Color.argb(76,8,9,11)
             canvas.drawRect(left,top,right,bottom,paint)
 
             val x=left+(right-left)*spotlightX.coerceIn(.06f,.94f)
@@ -3350,14 +3350,14 @@ private class PaperView(context:Context):View(context) {
                 else top+(bottom-top)*.58f
             val warmth=(lampWarmth/100f)
             val tint=when(lampTint) {
-                1 -> intArrayOf(255,183,202)  // Rose
-                2 -> intArrayOf(190,220,178)  // Sage
-                else -> intArrayOf(191,214,250) // Moonlight
+                1 -> intArrayOf(255,214,221)  // Rose
+                2 -> intArrayOf(225,239,207)  // Sage
+                else -> intArrayOf(255,238,211) // Warm paper light
             }
             val red=(tint[0]+(255-tint[0])*warmth*.18f).toInt().coerceIn(0,255)
             val green=(tint[1]+(235-tint[1])*warmth*.18f).toInt().coerceIn(0,255)
             val blue=(tint[2]+(205-tint[2])*warmth*.18f).toInt().coerceIn(0,255)
-            val strength=(94+lampIntensity*1.25f).toInt().coerceIn(70,220)
+            val strength=(76+lampIntensity*.82f).toInt().coerceIn(65,165)
             val spread=(right-left)*(lampBeamWidth/100f)*.5f
             val beam=Path().apply {
                 moveTo(x,sourceY)
@@ -3370,9 +3370,9 @@ private class PaperView(context:Context):View(context) {
             paint.shader=RadialGradient(
                 x,top+(sourceY-top)*.44f,max(right-left,sourceY-top)*.86f,
                 intArrayOf(
-                    Color.argb((strength+18).coerceAtMost(245),red,green,blue),
-                    Color.argb((strength*.92f).toInt(),255,232,198),
-                    Color.argb((strength*.46f).toInt(),255,222,174),
+                    Color.argb((strength+8).coerceAtMost(190),red,green,blue),
+                    Color.argb((strength*.72f).toInt(),255,239,218),
+                    Color.argb((strength*.30f).toInt(),255,229,198),
                     Color.TRANSPARENT
                 ),
                 floatArrayOf(0f,.35f,.72f,1f),
@@ -3382,21 +3382,21 @@ private class PaperView(context:Context):View(context) {
             paint.shader=null
             canvas.restore()
 
-            paint.shader=RadialGradient(x,sourceY-dp(13),dp(165).toFloat(),
-                intArrayOf(Color.argb(160,255,233,190),Color.argb(62,255,216,153),Color.TRANSPARENT),
-                floatArrayOf(0f,.45f,1f),Shader.TileMode.CLAMP)
+            paint.shader=RadialGradient(x,sourceY-dp(13),dp(145).toFloat(),
+                intArrayOf(Color.argb(112,255,241,213),Color.argb(42,255,222,178),Color.TRANSPARENT),
+                floatArrayOf(0f,.48f,1f),Shader.TileMode.CLAMP)
             canvas.drawCircle(x,sourceY-dp(13),dp(165).toFloat(),paint)
             paint.shader=null
 
             paint.shader=RadialGradient(x,top+(sourceY-top)*.35f,max(w,bottom-top)*.88f,
-                intArrayOf(Color.TRANSPARENT,Color.TRANSPARENT,Color.argb(54,13,14,15)),
+                intArrayOf(Color.TRANSPARENT,Color.TRANSPARENT,Color.argb(30,13,14,15)),
                 floatArrayOf(0f,.68f,1f),Shader.TileMode.CLAMP)
             canvas.drawRect(left,top,right,bottom,paint)
             paint.shader=null
         }
 
         // A delicate inner edge keeps the paper readable against the desk.
-        paint.color=Color.argb(54,255,255,255)
+        paint.color=Color.argb(42,110,102,84)
         paint.style=Paint.Style.STROKE
         paint.strokeWidth=dp(1).toFloat()
         canvas.drawPath(page,paint)
