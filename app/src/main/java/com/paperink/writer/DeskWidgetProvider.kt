@@ -53,7 +53,7 @@ class DeskWidgetProvider : AppWidgetProvider() {
                 ?.lineSequence()
                 ?.firstOrNull { it.isNotBlank() }
                 ?.take(34)
-                ?.ifBlank { null }
+                ?.takeIf { it.isNotBlank() }
                 ?: "A little room for wonder."
             val preview = latest?.second
                 ?.lineSequence()
