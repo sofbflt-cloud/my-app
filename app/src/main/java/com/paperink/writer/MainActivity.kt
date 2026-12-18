@@ -1091,6 +1091,111 @@ class MainActivity : Activity() {
         }.setNegativeButton("Cancel",null).show()
     }
 
+    private val firstLinePrompts = listOf(
+        "Dear someone I have not spoken to in years,",
+        "I found a small thing that reminded me of you.",
+        "There is something I have been meaning to say.",
+        "If this day had a title, it would be…",
+        "The light looked different this morning.",
+        "I want to remember the sound of…",
+        "Today I noticed something I usually walk past.",
+        "A place I would return to without thinking is…",
+        "The kindest thing someone said to me was…",
+        "I have changed my mind about…",
+        "A little ritual that makes a day better is…",
+        "The first thing I remember about home is…",
+        "I wish I had asked one more question about…",
+        "There is a story behind this ordinary object.",
+        "A letter I will keep even if I never send it…",
+        "The weather outside matches the way I feel.",
+        "I keep a small collection of…",
+        "One thing I want to make time for is…",
+        "The best part of an unplanned afternoon is…",
+        "I still remember the exact moment when…",
+        "A sound that takes me somewhere else is…",
+        "If I could leave a note for tomorrow, it would say…",
+        "The most interesting thing on my desk is…",
+        "I felt proud of myself when…",
+        "A question I keep returning to is…",
+        "Somewhere I have never been but can imagine clearly…",
+        "I would describe this season as…",
+        "A small promise I can keep today is…",
+        "The colour I would give this memory is…",
+        "I did not expect to enjoy…",
+        "A person who taught me to notice details…",
+        "The story began with a folded piece of paper.",
+        "At the edge of the town, there was a quiet room.",
+        "Nobody noticed the envelope until the rain stopped.",
+        "The machine made one last sound, then fell silent.",
+        "Every winter, the same flower appeared by the gate.",
+        "I opened the old book to a page with no number.",
+        "The train was late, and that changed everything.",
+        "On the table sat a key that belonged to nobody.",
+        "The note was short, but it changed the afternoon.",
+        "I keep thinking about the road we did not take.",
+        "A perfect day would have room for…",
+        "Today I am grateful for the ordinary fact that…",
+        "A little piece of beauty I almost missed…",
+        "The person I want to thank is…",
+        "I feel most like myself when…",
+        "A memory worth keeping in a small box…",
+        "The next chapter of my life might begin with…"
+    )
+
+    private fun showWritingPrompts() {
+        val panel=studioPanel()
+        val search=EditText(this).apply {
+            hint="Search first lines"
+            setSingleLine(true)
+            textSize=14f
+            background=rounded(Color.rgb(250,248,242),Color.rgb(226,221,210))
+            setPadding(dp(12),0,dp(12),0)
+        }
+        val scroll=ScrollView(this)
+        val list=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(0,dp(7),0,dp(10))
+        }
+        scroll.addView(list)
+        panel.addView(search,LinearLayout.LayoutParams(-1,dp(44)))
+        panel.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        lateinit var sheet:android.app.Dialog
+        fun render(query:String) {
+            list.removeAllViews()
+            val matches=firstLinePrompts.filter { it.contains(query.trim(),true) }
+            if(matches.isEmpty()) {
+                list.addView(label("No first lines found.",12f,Color.GRAY))
+                return
+            }
+            matches.forEachIndexed { index,prompt ->
+                val row=TextView(this).apply {
+                    text=prompt
+                    textSize=13f
+                    typeface=Typeface.create("serif",Typeface.NORMAL)
+                    setTextColor(Color.rgb(70,64,54))
+                    gravity=Gravity.CENTER_VERTICAL
+                    setPadding(dp(11),dp(6),dp(11),dp(6))
+                    background=android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius=dp(10).toFloat()
+                        setColor(if(index%2==0) Color.rgb(250,248,242) else Color.rgb(244,240,231))
+                    }
+                    setOnClickListener {
+                        insertAtCursor(prompt)
+                        sheet.dismiss()
+                        editor.requestFocus()
+                        editor.postDelayed({ toggleKeyboard() },100L)
+                    }
+                }
+                list.addView(row,LinearLayout.LayoutParams(-1,dp(52)).apply {
+                    bottomMargin=dp(5)
+                })
+            }
+        }
+        search.addTextChangedListener(watcher { render(it) })
+        render("")
+        sheet=showBottomSheet("First lines",panel,.86f)
+    }
+
     private fun showStudio() {
         val p = studioPanel()
         p.addView(section("MAKE THE PAGE YOURS"))
@@ -1099,6 +1204,7 @@ class MainActivity : Activity() {
         p.addView(choiceRow("Capsule & rail",false) { showCapsuleStudio() })
         p.addView(choiceRow("Lamp & night writing",false) { showLampStudio() })
         p.addView(choiceRow("Sound & touch",false) { showSoundStudio() })
+        p.addView(choiceRow("First lines & writing prompts",false) { showWritingPrompts() })
         p.addView(choiceRow("Marks, flowers & charms",false) { showDecorStudio() })
         p.addView(section("YOUR LETTERS"))
         p.addView(choiceRow("Backup & restore",false) { showBackupMenu() })
@@ -1524,6 +1630,7 @@ class MainActivity : Activity() {
             "Backup and restore" to { showBackupMenu() },
             "Print-ready PDF and page size" to { choosePdfSize() },
             "Emoji picker" to { showEmojiPicker() },
+            "First lines and writing prompts" to { showWritingPrompts() },
             "Letter actions" to { showNoteActions() }
         )
         fun render(query:String) {
