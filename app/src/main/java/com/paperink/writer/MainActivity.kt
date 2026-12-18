@@ -3,6 +3,7 @@ package com.paperink.writer
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -21,6 +22,8 @@ import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import androidx.core.content.FileProvider
 import android.os.Bundle
+import android.os.Build
+import android.provider.MediaStore
 import android.text.Editable
 import android.text.InputFilter
 import android.text.TextPaint
@@ -112,9 +115,7 @@ class MainActivity : Activity() {
     private lateinit var railView: TypewriterView
     private lateinit var counter: TextView
     private lateinit var statusText: TextView
-    private var quickBarScroll: HorizontalScrollView? = null
-    private var quickBarToggle: IconToolButton? = null
-    private var quickBarExpanded = false
+    private var lampDockButton: IconToolButton? = null
     private var boxDialog: android.app.Dialog? = null
     private val notes = mutableListOf<NoteRecord>()
     private val dividers = mutableListOf("Inbox","Letters","Ideas")
@@ -178,6 +179,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        window.navigationBarColor=Color.BLACK
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         prefs = getSharedPreferences("paper_ink_notes", Context.MODE_PRIVATE)
         loadAll()
@@ -221,8 +225,10 @@ class MainActivity : Activity() {
             gravity = Gravity.START or Gravity.BOTTOM
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
-                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
+                android.text.InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+            imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI or
+                android.view.inputmethod.EditorInfo.IME_ACTION_NONE
             isSingleLine = false
             setLineSpacing(dp(3).toFloat(),1.04f)
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
@@ -230,7 +236,7 @@ class MainActivity : Activity() {
             setTextColor(papers[selectedPaper].ink)
             setHintTextColor(Color.argb(118,75,70,60))
             hint = "Dear June,\n\nA little room for wonder.\n\nSlow down.\nFind your next sentence."
-            setPadding(dp(marginSize),dp(34),dp(marginSize),dp(220))
+            setPadding(dp(marginSize),dp(26),dp(marginSize),dp(150))
             setBackgroundColor(Color.TRANSPARENT)
             filters = arrayOf(InputFilter.LengthFilter(8000))
             isVerticalScrollBarEnabled = false
@@ -241,39 +247,9 @@ class MainActivity : Activity() {
         }
         stage.addView(editor,FrameLayout.LayoutParams(-1,-1))
 
-        // The writing screen follows Platen's sparse header: back, count and share.
-        stage.addView(
-            IconToolButton(this,"back","Back to Box") {
-                if(keyboardVisible) {
-                    val manager=getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                    manager.hideSoftInputFromWindow(editor.windowToken,0)
-                }
-                showBox()
-            },
-            FrameLayout.LayoutParams(dp(42),dp(42),Gravity.TOP or Gravity.START).apply {
-                leftMargin=dp(8)
-                topMargin=dp(8)
-            }
-        )
+        counter=label("0 / 8 000",10f,Color.TRANSPARENT,true)
 
-        counter = label("0 / 8 000",10f,Color.rgb(226,222,211),true)
-        val headerActions = LinearLayout(this).apply {
-            orientation=LinearLayout.HORIZONTAL
-            gravity=Gravity.CENTER_VERTICAL
-            setPadding(dp(5),dp(2),dp(5),dp(2))
-            background=android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius=dp(18).toFloat()
-                setColor(Color.argb(52,245,242,233))
-                setStroke(dp(1),Color.argb(32,255,255,255))
-            }
-            addView(counter,LinearLayout.LayoutParams(dp(62),dp(32)))
-            addView(IconToolButton(this@MainActivity,"share","Share page") { shareNote() },
-                LinearLayout.LayoutParams(dp(38),dp(34)))
-        }
-        stage.addView(headerActions,FrameLayout.LayoutParams(-2,dp(38),Gravity.TOP or Gravity.END).apply {
-            rightMargin=dp(10)
-            topMargin=dp(10)
-        })
+
 
         railView = TypewriterView(this)
         railView.capsuleWidth=railCapsuleWidth
@@ -321,70 +297,9 @@ class MainActivity : Activity() {
             }
         }
 
-        // A small folded glass button keeps most of the page clear.
-        val barScroll=HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled=false
-            isFillViewport=false
-            clipToPadding=false
-            setBackgroundColor(Color.TRANSPARENT)
-            setPadding(dp(1),dp(2),dp(1),dp(2))
-            visibility=View.GONE
-        }
-        val bar=LinearLayout(this).apply {
-            orientation=LinearLayout.HORIZONTAL
-            gravity=Gravity.CENTER
-            setPadding(dp(6),dp(5),dp(6),dp(5))
-            background=android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius=dp(24).toFloat()
-                setColor(Color.argb(242,247,245,238))
-                setStroke(dp(1),Color.rgb(232,228,218))
-            }
-            elevation=dp(7).toFloat()
-        }
-        fun addTool(icon:String,description:String,action:()->Unit) {
-            bar.addView(IconToolButton(this,icon,description,action),
-                LinearLayout.LayoutParams(dp(42),dp(40)).apply {
-                    leftMargin=dp(1)
-                    rightMargin=dp(1)
-                })
-        }
-        addTool("more","Collapse tools") { quickBarExpanded=false; updateQuickBar() }
-        addTool("paper","Paper and writing layout") { showPaperStudio() }
-        addTool("ribbon","Ribbon and ink") { showRibbonStudio() }
-        addTool("flower","Capsule, rail and charms") { showCapsuleStudio() }
-        addTool("lamp","Night light settings") { showLampStudio() }
-        addTool("moon","Toggle night writing") {
-            lampOn=!lampOn
-            applyAppearance()
-        }
-        addTool("sound","Sound and touch") { showSoundStudio() }
-        addTool("file","File this letter") { fileCurrentNote() }
-        addTool("photo","Place a photo stamp") { pickPhotoStamp() }
-        addTool("emoji","Emoji picker") { showEmojiPicker() }
-        addTool("settings","Studio settings") { showStudio() }
-        bar.layoutParams=ViewGroup.LayoutParams(-2,dp(50))
-        barScroll.addView(bar)
-        quickBarScroll=barScroll
-        stage.addView(barScroll,FrameLayout.LayoutParams(dp(330),dp(54),Gravity.BOTTOM or Gravity.END).apply {
-            rightMargin=dp(10)
-            bottomMargin=dp(8)
-        })
-        quickBarToggle=IconToolButton(this,"more","Open writing tools") {
-            quickBarExpanded=true
-            updateQuickBar()
-        }.apply {
-            background=android.graphics.drawable.GradientDrawable().apply {
-                shape=android.graphics.drawable.GradientDrawable.OVAL
-                setColor(Color.argb(222,244,241,232))
-                setStroke(dp(1),Color.argb(75,255,255,255))
-            }
-            elevation=dp(6).toFloat()
-        }
-        stage.addView(quickBarToggle,FrameLayout.LayoutParams(dp(42),dp(42),Gravity.BOTTOM or Gravity.END).apply {
-            rightMargin=dp(13)
-            bottomMargin=dp(13)
-        })
-        updateQuickBar()
+        buildBottomDock()
+
+
 
         editor.addTextChangedListener(object:TextWatcher {
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {
@@ -410,6 +325,7 @@ class MainActivity : Activity() {
                     }
                     saveActive(s?.toString().orEmpty())
                     updateCounter(s?.length ?: 0)
+                    paperView.setWritingActive(!s.isNullOrEmpty())
                     val layout=editor.layout
                     val selection=editor.selectionStart.coerceAtLeast(0)
                     if(railFollowsCaret && layout!=null && selection<=(s?.length ?: 0)) {
@@ -420,6 +336,7 @@ class MainActivity : Activity() {
                     paperView.spotlightX=railView.progress
                     paperView.invalidate()
                     railView.invalidate()
+                    stage.post { positionMachineAndEditor() }
                     if(count>0) applyInkCharacterStyles(editor.text,start,start+count)
                     if(count>0) {
                         railView.strike(countInsertedGraphemes(s,start,count))
@@ -440,6 +357,12 @@ class MainActivity : Activity() {
             override fun afterTextChanged(s:Editable?) = Unit
         })
 
+        editor.setOnTouchListener { _,event ->
+            if(event.actionMasked==android.view.MotionEvent.ACTION_UP) {
+                editor.post { positionMachineAndEditor() }
+            }
+            false
+        }
         stage.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
             positionMachineAndEditor()
         }
@@ -453,10 +376,67 @@ class MainActivity : Activity() {
         applyAppearance()
     }
 
-    private fun updateQuickBar() {
-        quickBarScroll?.visibility=if(quickBarExpanded) View.VISIBLE else View.GONE
-        quickBarToggle?.visibility=if(quickBarExpanded) View.GONE else View.VISIBLE
+    private fun buildBottomDock() {
+        val frame=FrameLayout(this).apply {
+            clipChildren=false
+            clipToPadding=false
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+        root.addView(frame,LinearLayout.LayoutParams(-1,dp(70)))
+
+        val scroll=HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled=false
+            isFillViewport=false
+            clipToPadding=false
+            setPadding(dp(7),dp(2),dp(7),dp(2))
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+        val bar=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER
+            setPadding(dp(7),dp(5),dp(7),dp(5))
+            background=android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius=dp(28).toFloat()
+                setColor(Color.argb(246,247,245,238))
+                setStroke(dp(1),Color.rgb(229,225,216))
+            }
+            elevation=dp(8).toFloat()
+        }
+        fun addDock(icon:String,description:String,action:()->Unit):IconToolButton {
+            val button=IconToolButton(this,icon,description,action).apply {
+                background=android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(Color.argb(48,88,98,87)),
+                    android.graphics.drawable.GradientDrawable().apply {
+                        shape=android.graphics.drawable.GradientDrawable.OVAL
+                        setColor(Color.TRANSPARENT)
+                    },null
+                )
+            }
+            bar.addView(button,LinearLayout.LayoutParams(dp(40),dp(46)).apply {
+                leftMargin=dp(1)
+                rightMargin=dp(1)
+            })
+            return button
+        }
+
+        addDock("box","Open Box") { showBox() }
+        addDock("paper","Paper and page") { showPaperStudio() }
+        addDock("ribbon","Ink and ribbon") { showRibbonStudio() }
+        addDock("flower","Capsule and charms") { showCapsuleStudio() }
+        lampDockButton=addDock("lamp","Turn the lamp on or off") { toggleLampDirectly() }
+        addDock("emoji","Open phone emoji keyboard") { openSystemEmojiKeyboard() }
+        addDock("save","Save page to Gallery") { savePageImageToGallery() }
+        addDock("share","Share or export page") { shareNote() }
+
+        scroll.addView(bar,HorizontalScrollView.LayoutParams(-2,dp(56)))
+        frame.addView(scroll,FrameLayout.LayoutParams(-1,dp(60),Gravity.CENTER).apply {
+            leftMargin=dp(5)
+            rightMargin=dp(5)
+        })
+        updateLampDockState()
     }
+
+
 
     private fun toggleKeyboard() {
         if (!::editor.isInitialized) return
@@ -672,126 +652,19 @@ class MainActivity : Activity() {
     }
 
     private fun showEmojiPicker() {
-        val emojiItems = listOf(
-            Triple("😀","grinning face","Faces"), Triple("😃","smiling face","Faces"),
-            Triple("😄","smile","Faces"), Triple("😁","beaming face","Faces"),
-            Triple("😆","laughing","Faces"), Triple("😅","smile sweat","Faces"),
-            Triple("😂","tears of joy","Faces"), Triple("🤣","rolling laugh","Faces"),
-            Triple("🥹","holding back tears","Faces"), Triple("😊","blush","Faces"),
-            Triple("😇","halo","Faces"), Triple("🙂","slight smile","Faces"),
-            Triple("🙃","upside down","Faces"), Triple("😉","wink","Faces"),
-            Triple("😍","heart eyes","Faces"), Triple("🥰","hearts","Faces"),
-            Triple("😘","kiss","Faces"), Triple("😋","tasty","Faces"),
-            Triple("😎","cool","Faces"), Triple("🤩","star struck","Faces"),
-            Triple("🥳","party","Faces"), Triple("😭","crying","Faces"),
-            Triple("😴","sleep","Faces"), Triple("🤔","thinking","Faces"),
-            Triple("❤️","red heart","Hearts"), Triple("🧡","orange heart","Hearts"),
-            Triple("💛","yellow heart","Hearts"), Triple("💚","green heart","Hearts"),
-            Triple("💙","blue heart","Hearts"), Triple("💜","purple heart","Hearts"),
-            Triple("🖤","black heart","Hearts"), Triple("🤍","white heart","Hearts"),
-            Triple("💗","growing heart","Hearts"), Triple("💞","revolving hearts","Hearts"),
-            Triple("💕","two hearts","Hearts"), Triple("💘","arrow heart","Hearts"),
-            Triple("🌷","tulip","Nature"), Triple("🌹","rose","Nature"),
-            Triple("🌻","sunflower","Nature"), Triple("🌿","herb","Nature"),
-            Triple("🍀","four leaf clover","Nature"), Triple("🌙","moon","Nature"),
-            Triple("⭐","star","Nature"), Triple("✨","sparkles","Nature"),
-            Triple("☀️","sun","Nature"), Triple("🌈","rainbow","Nature"),
-            Triple("☕","coffee","Food"), Triple("🍵","tea","Food"),
-            Triple("🍓","strawberry","Food"), Triple("🍒","cherries","Food"),
-            Triple("🍰","cake","Food"), Triple("🍫","chocolate","Food"),
-            Triple("🍕","pizza","Food"), Triple("🍯","honey","Food"),
-            Triple("📖","book","Objects"), Triple("📚","books","Objects"),
-            Triple("✉️","envelope","Objects"), Triple("📝","memo","Objects"),
-            Triple("🖋️","fountain pen","Objects"), Triple("🕯️","candle","Objects"),
-            Triple("🎧","headphones","Objects"), Triple("🎁","gift","Objects"),
-            Triple("✅","check","Symbols"), Triple("❣️","heart exclamation","Symbols"),
-            Triple("❔","question","Symbols"), Triple("💬","speech bubble","Symbols"),
-            Triple("→","right arrow","Symbols"), Triple("∞","infinity","Symbols")
-        )
-        val categories = listOf("All","Faces","Hearts","Nature","Food","Objects","Symbols")
-        var selectedCategory = "All"
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14),dp(6),dp(14),dp(8))
-        }
-        val search = EditText(this).apply {
-            hint = "Search emoji"
-            setSingleLine(true)
-            textSize = 14f
-            background = rounded(Color.rgb(247,244,235),Color.rgb(222,216,204))
-            setPadding(dp(12),0,dp(12),0)
-        }
-        val categoryScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-        }
-        val categoryBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        categoryScroll.addView(categoryBar)
-        val scroll = ScrollView(this)
-        val grid = android.widget.GridLayout(this).apply {
-            columnCount = 8
-            useDefaultMargins = false
-            setPadding(0,dp(8),0,dp(8))
-        }
-        scroll.addView(grid)
-        panel.addView(search,LinearLayout.LayoutParams(-1,dp(44)))
-        panel.addView(categoryScroll,LinearLayout.LayoutParams(-1,dp(48)))
-        panel.addView(scroll,LinearLayout.LayoutParams(-1,dp(340)))
-        lateinit var dialog: AlertDialog
-        fun render() {
-            grid.removeAllViews()
-            val query = search.text.toString().trim()
-            val filtered = emojiItems.filter {
-                (selectedCategory == "All" || it.third == selectedCategory) &&
-                    (query.isEmpty() || it.second.contains(query,true) || it.first.contains(query))
-            }
-            filtered.forEach { item ->
-                val cell = TextView(this).apply {
-                    text = item.first
-                    textSize = 25f
-                    gravity = Gravity.CENTER
-                    contentDescription = item.second
-                    background = rounded(Color.rgb(249,247,240),Color.rgb(235,230,219))
-                    setOnClickListener {
-                        insertAtCursor(item.first)
-                        dialog.dismiss()
-                    }
-                }
-                val params = android.widget.GridLayout.LayoutParams().apply {
-                    width = dp(39)
-                    height = dp(43)
-                    setMargins(dp(1),dp(1),dp(1),dp(1))
-                }
-                grid.addView(cell,params)
-            }
-            if (filtered.isEmpty()) {
-                val empty = TextView(this).apply {
-                    text = "No emoji found"
-                    textSize = 12f
-                    setTextColor(Color.GRAY)
-                    setPadding(dp(8),dp(12),dp(8),dp(12))
-                }
-                grid.addView(empty)
-            }
-        }
-        categories.forEach { category ->
-            categoryBar.addView(pill(category) {
-                selectedCategory = category
-                render()
-            },LinearLayout.LayoutParams(-2,dp(34)).apply {
-                rightMargin = dp(6)
-            })
-        }
-        search.addTextChangedListener(watcher { render() })
-        render()
-        dialog = AlertDialog.Builder(this).setTitle("Emoji studio").setView(panel)
-            .setNegativeButton("Done",null).create()
-        dialog.show()
-        dialog.window?.setLayout(-1,dp(470))
-        dialog.window?.setGravity(Gravity.BOTTOM)
+        openSystemEmojiKeyboard()
     }
+
+    private fun openSystemEmojiKeyboard() {
+        if(!::editor.isInitialized) return
+        editor.requestFocus()
+        val inputMethod=getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        editor.post {
+            inputMethod.showSoftInput(editor,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+
 
     private fun loadAll() {
         notes.clear()
@@ -953,7 +826,11 @@ class MainActivity : Activity() {
         editor.setText(n.text); editor.setSelection(editor.text.length)
         restoringText=false; updateCounter(n.text.length); updateNoteMeta()
         railView.progress=.5f; railView.invalidate()
-        stage.post { applyPhotoStamp(n) }
+        stage.post {
+            applyPhotoStamp(n)
+            paperView.setWritingActive(n.text.isNotBlank())
+            positionMachineAndEditor()
+        }
     }
     private fun saveActive(text:String) {
         val n=activeNote() ?: return
@@ -1877,13 +1754,29 @@ class MainActivity : Activity() {
         else -> Color.argb(175,169,202,255)
     }
 
+    private fun toggleLampDirectly() {
+        lampOn=!lampOn
+        applyAppearance()
+        toast(if(lampOn) "Lamp on" else "Lamp off")
+    }
+
+    private fun updateLampDockState() {
+        lampDockButton?.background=android.graphics.drawable.GradientDrawable().apply {
+            shape=android.graphics.drawable.GradientDrawable.OVAL
+            setColor(if(lampOn) Color.rgb(225,196,139) else Color.TRANSPARENT)
+            setStroke(dp(1),if(lampOn) Color.rgb(194,157,98) else Color.TRANSPARENT)
+        }
+        lampDockButton?.invalidate()
+    }
+
     private fun applyAppearance() {
         if(!::root.isInitialized || !::editor.isInitialized) return
         val paper = papers[selectedPaper]
-        val desk = Color.rgb(35,36,38)
+        val desk = if(lampOn) Color.BLACK else Color.rgb(35,36,38)
         root.setBackgroundColor(desk)
         stage.setBackgroundColor(desk)
         paperView.paperColor = paper.color
+        paperView.deskColor = desk
         paperView.accentColor = paper.accent
         paperView.curved = curvedPaper
         paperView.cornerRadiusDp = paperCurve
@@ -1926,36 +1819,46 @@ class MainActivity : Activity() {
         window.navigationBarColor = desk
         window.decorView.systemUiVisibility = 0
         positionMachineAndEditor()
+        updateLampDockState()
         persistSettings()
     }
 
     private fun darken(c:Int,v:Int)=Color.rgb((Color.red(c)*v/100f).toInt(),(Color.green(c)*v/100f).toInt(),(Color.blue(c)*v/100f).toInt())
 
     private fun positionMachineAndEditor() {
-        if (!::stage.isInitialized || !::railView.isInitialized ||
-            !::editor.isInitialized || stage.height <= 0) return
-        val density = resources.displayMetrics.density
-        val targetY = (stage.height*.52f)
-            .coerceIn(dp(112).toFloat(),(stage.height-dp(94)).toFloat())
-        val top = (targetY-dp(91)).toInt()
-        val params = railView.layoutParams as? FrameLayout.LayoutParams
-        if (params != null && (params.topMargin != top || params.gravity != (Gravity.TOP or Gravity.START))) {
-            params.gravity = Gravity.TOP or Gravity.START
-            params.topMargin = top
-            params.bottomMargin = 0
-            railView.layoutParams = params
+        if(!::stage.isInitialized || !::railView.isInitialized ||
+            !::editor.isInitialized || stage.height<=0) return
+        val layout=editor.layout
+        val offset=editor.selectionStart.coerceIn(0,editor.length())
+        val line=if(layout!=null) layout.getLineForOffset(offset) else 0
+        val cursorBaseline=if(layout!=null && layout.lineCount>0)
+            (editor.top+layout.getLineBaseline(line)-editor.scrollY).toFloat()
+        else stage.height-dp(150).toFloat()
+        val targetY=(cursorBaseline+dp(46))
+            .coerceIn(dp(96).toFloat(),(stage.height-dp(64)).toFloat())
+        val top=(targetY-dp(91)).toInt()
+        val params=railView.layoutParams as? FrameLayout.LayoutParams
+        if(params!=null && (params.topMargin!=top || params.gravity!=(Gravity.TOP or Gravity.START))) {
+            params.gravity=Gravity.TOP or Gravity.START
+            params.topMargin=top
+            params.bottomMargin=0
+            railView.layoutParams=params
         }
-        val bottomPadding = if(showMachine)
-            (stage.height-targetY+dp(47)).toInt().coerceAtLeast(dp(72))
-        else dp(92)
-        if (editor.paddingBottom != bottomPadding) {
-            editor.setPadding(dp(marginSize),dp(36),dp(marginSize),bottomPadding)
+        val bottomPadding=if(showMachine) dp(150) else dp(94)
+        if(editor.paddingBottom!=bottomPadding) {
+            editor.setPadding(dp(marginSize),dp(26),dp(marginSize),bottomPadding)
         }
-        paperView.spotlightX = railView.progress
-        paperView.spotlightY = targetY
+        if(layout!=null && offset<=editor.length()) {
+            val x=layout.getPrimaryHorizontal(offset)-editor.scrollX
+            railView.progress=(x/max(1,editor.width-editor.paddingLeft-editor.paddingRight)).coerceIn(0f,1f)
+        }
+        paperView.spotlightX=railView.progress
+        paperView.spotlightY=targetY
         paperView.invalidate()
         railView.invalidate()
     }
+
+
 
     private fun playKey() {
         soundEngine?.playKey(selectedSoundProfile)
@@ -2134,7 +2037,7 @@ class MainActivity : Activity() {
                 val bitmap=Bitmap.createBitmap(pageWidth,pageHeight,Bitmap.Config.ARGB_8888)
                 val canvas=Canvas(bitmap)
                 val paper=papers[selectedPaper].color
-                canvas.drawColor(Color.rgb(35,36,38))
+                canvas.drawColor(deskColor)
                 val pageRect=RectF(26f,24f,(pageWidth-26).toFloat(),(pageHeight-24).toFloat())
                 val pagePaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color=paper
@@ -2968,6 +2871,14 @@ private class IconToolButton(
                 canvas.drawLine(cx-a*.58f,cy+a*.12f,cx+a*.58f,cy+a*.12f,paint)
                 canvas.drawLine(cx-a*.58f,cy+a*.47f,cx+a*.18f,cy+a*.47f,paint)
             }
+            "save" -> {
+                canvas.drawRoundRect(RectF(cx-a*.9f,cy-a*.88f,cx+a*.9f,cy+a*.88f),3f*u,3f*u,paint)
+                canvas.drawRect(RectF(cx-a*.48f,cy-a*.88f,cx+a*.45f,cy-a*.12f),paint)
+                canvas.drawRoundRect(RectF(cx-a*.52f,cy+a*.12f,cx+a*.52f,cy+a*.83f),2f*u,2f*u,paint)
+                canvas.drawLine(cx,cy-a*.12f,cx,cy+a*.48f,paint)
+                canvas.drawLine(cx-a*.25f,cy+a*.25f,cx,cy+a*.5f,paint)
+                canvas.drawLine(cx+a*.25f,cy+a*.25f,cx,cy+a*.5f,paint)
+            }
             "emoji" -> {
                 canvas.drawCircle(cx,cy,a*.95f,paint)
                 paint.style=Paint.Style.FILL
@@ -3082,7 +2993,26 @@ private class IconToolButton(
 
 private class PaperView(context:Context):View(context) {
     var paperColor=Color.rgb(247,242,227)
+    var deskColor=Color.rgb(35,36,38)
     var inkColor=Color.rgb(57,53,44)
+    var writingCurl=0f
+        private set
+    private var writingAnimator:android.animation.ValueAnimator?=null
+
+    fun setWritingActive(active:Boolean) {
+        val target=if(active) 1f else 0f
+        if(kotlin.math.abs(writingCurl-target)<.015f) return
+        writingAnimator?.cancel()
+        writingAnimator=android.animation.ValueAnimator.ofFloat(writingCurl,target).apply {
+            duration=380L
+            interpolator=android.view.animation.DecelerateInterpolator()
+            addUpdateListener { animator ->
+                writingCurl=animator.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
     var accentColor=Color.rgb(128,143,123)
     var curved=true
     var cornerRadiusDp=52
@@ -3125,17 +3055,19 @@ private class PaperView(context:Context):View(context) {
         val h=height.toFloat()
         canvas.drawColor(Color.rgb(35,36,38))
 
-        val left=dp(7).toFloat()
-        val right=w-dp(7).toFloat()
-        val top=max(dp(82).toFloat(),h*.18f)
-        val bottom=h-dp(2).toFloat()
-        val radius=dp(if(curved) cornerRadiusDp else 15).toFloat()
+        val left=dp(3).toFloat()
+        val right=w-dp(3).toFloat()
+        val top=dp(3).toFloat()
+        val bottom=h-dp(3).toFloat()
+        val radius=dp(if(curved) cornerRadiusDp else 15).toFloat()+writingCurl*dp(9)
 
         val page=Path().apply {
             moveTo(left+radius,top)
             lineTo(right-radius,top)
             quadTo(right,top,right,top+radius)
-            lineTo(right,bottom)
+            val curl=dp(34)*writingCurl
+            lineTo(right,bottom-curl)
+            quadTo(right,bottom,right-curl,bottom)
             lineTo(left,bottom)
             lineTo(left,top+radius)
             quadTo(left,top,left+radius,top)
@@ -3178,6 +3110,26 @@ private class PaperView(context:Context):View(context) {
             Color.argb(44,72,60,43),Color.TRANSPARENT,Shader.TileMode.CLAMP)
         canvas.drawRect(right-dp(29),top,right,bottom,paint)
         paint.shader=null
+
+        if(writingCurl>.02f) {
+            val curl=dp(34)*writingCurl
+            val foldedCorner=Path().apply {
+                moveTo(right-curl,bottom)
+                lineTo(right,bottom-curl)
+                lineTo(right,bottom)
+                close()
+            }
+            paint.shader=LinearGradient(right-curl,bottom-curl,right,bottom,
+                intArrayOf(Color.argb(0,65,55,42),Color.argb((55*writingCurl).toInt(),65,55,42)),
+                null,Shader.TileMode.CLAMP)
+            canvas.drawPath(foldedCorner,paint)
+            paint.shader=null
+            paint.color=Color.argb((125*writingCurl).toInt(),255,255,255)
+            paint.style=Paint.Style.STROKE
+            paint.strokeWidth=dp(1).toFloat()
+            canvas.drawLine(right-curl,bottom,right,bottom-curl,paint)
+            paint.style=Paint.Style.FILL
+        }
 
         if(curved) {
             val fold=Path().apply {
@@ -3282,7 +3234,7 @@ private class PaperView(context:Context):View(context) {
         if(lampOn) {
             // First lower the whole sheet into the night, then reveal a broad
             // cone of warm light from the hammer position up the page.
-            paint.color=Color.argb(192,24,25,26)
+            paint.color=Color.argb(218,9,10,12)
             canvas.drawRect(left,top,right,bottom,paint)
 
             val x=left+(right-left)*spotlightX.coerceIn(.06f,.94f)
@@ -3310,9 +3262,9 @@ private class PaperView(context:Context):View(context) {
             paint.shader=RadialGradient(
                 x,top+(sourceY-top)*.44f,max(right-left,sourceY-top)*.86f,
                 intArrayOf(
-                    Color.argb(strength,red,green,blue),
-                    Color.argb((strength*.78f).toInt(),255,230,188),
-                    Color.argb((strength*.34f).toInt(),255,222,174),
+                    Color.argb((strength+18).coerceAtMost(245),red,green,blue),
+                    Color.argb((strength*.92f).toInt(),255,232,198),
+                    Color.argb((strength*.46f).toInt(),255,222,174),
                     Color.TRANSPARENT
                 ),
                 floatArrayOf(0f,.35f,.72f,1f),
@@ -3345,6 +3297,8 @@ private class PaperView(context:Context):View(context) {
     }
 
     override fun onDetachedFromWindow() {
+        writingAnimator?.cancel()
+        writingAnimator=null
         paperTexture?.recycle()
         paperTexture=null
         paperTextureShader=null
