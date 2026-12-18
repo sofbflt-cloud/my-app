@@ -23,6 +23,7 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import android.os.Bundle
 import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
 import android.text.Editable
 import android.text.InputFilter
@@ -429,7 +430,7 @@ class MainActivity : Activity() {
         addDock("save","Save page to Gallery") { savePageImageToGallery() }
         addDock("share","Share or export page") { shareNote() }
 
-        scroll.addView(bar,HorizontalScrollView.LayoutParams(-2,dp(56)))
+        scroll.addView(bar,ViewGroup.LayoutParams(-2,dp(56)))
         frame.addView(scroll,FrameLayout.LayoutParams(-1,dp(60),Gravity.CENTER).apply {
             leftMargin=dp(5)
             rightMargin=dp(5)
