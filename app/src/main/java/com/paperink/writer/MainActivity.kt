@@ -105,6 +105,8 @@ class MainActivity : Activity() {
     private var currentDividerFilter = ""
     private var pdfSizeIndex = 0
     private var overrideInk: Int? = null
+    private val saveHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var pendingSave: Runnable? = null
 
     private val reqBackupOut = 8101
     private val reqBackupIn = 8102
@@ -139,15 +141,15 @@ class MainActivity : Activity() {
             setPadding(dp(14),dp(7),dp(14),dp(7))
             setBackgroundColor(Color.rgb(239,234,222))
         }
-        header.addView(pill("▣  Box") { showBox() }, LinearLayout.LayoutParams(dp(84),dp(38)))
+        header.addView(pill("▣  Box") { showBox() }, LinearLayout.LayoutParams(dp(78),dp(36)))
         val center = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-        center.addView(label("P A P E R   /   I N K",11f,Color.rgb(74,72,63),true))
-        statusText = label("A little room for wonder.",10f,Color.rgb(130,123,108))
-        center.addView(statusText)
-        header.addView(center,LinearLayout.LayoutParams(0,dp(44),1f))
-        header.addView(pill("↗") { shareNote() },LinearLayout.LayoutParams(dp(42),dp(38)))
-        header.addView(space(6))
-        header.addView(pill("◉  Studio") { showStudio() },LinearLayout.LayoutParams(dp(90),dp(38)))
+        center.addView(label("P A P E R  /  I N K",10f,Color.rgb(105,99,85),true))
+        header.addView(center,LinearLayout.LayoutParams(0,dp(42),1f))
+        counter = label("0 / 3 000",10f,Color.rgb(105,99,85),true)
+        header.addView(counter,LinearLayout.LayoutParams(dp(65),dp(36)))
+        header.addView(pill("↗") { shareNote() },LinearLayout.LayoutParams(dp(38),dp(36)))
+        header.addView(space(5))
+        header.addView(pill("◉ Studio") { showStudio() },LinearLayout.LayoutParams(dp(82),dp(36)))
         root.addView(header,LinearLayout.LayoutParams(-1,dp(58)))
 
         val meta = LinearLayout(this).apply {
@@ -156,10 +158,8 @@ class MainActivity : Activity() {
             setPadding(dp(19),0,dp(19),0)
             setBackgroundColor(Color.rgb(239,234,222))
         }
-        meta.addView(label("⌁  Box  /  Inbox",12f,Color.rgb(104,101,91)),LinearLayout.LayoutParams(0,dp(34),1f))
-        counter = label("0  /  3 000",11f,Color.rgb(117,113,102),true)
-        meta.addView(counter)
-        meta.addView(space(12))
+        statusText = label("A little room for wonder.",12f,Color.rgb(104,101,91))
+        meta.addView(statusText,LinearLayout.LayoutParams(0,dp(34),1f))
         meta.addView(pillSmall("···") { showNoteActions() })
         root.addView(meta,LinearLayout.LayoutParams(-1,dp(36)))
 
@@ -171,6 +171,12 @@ class MainActivity : Activity() {
             textSize = fontSize.toFloat()
             typeface = Typeface.create("serif",Typeface.NORMAL)
             gravity = Gravity.START or Gravity.BOTTOM
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            isSingleLine = false
+            setLineSpacing(dp(3).toFloat(),1.04f)
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
             setTextColor(papers[selectedPaper].ink)
@@ -203,12 +209,15 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12),dp(8),dp(12),dp(8))
         }
-        bar.addView(pill("Paper") { showPaperStudio() }); bar.addView(space(7))
-        bar.addView(pill("Ribbon") { showRibbonStudio() }); bar.addView(space(7))
-        bar.addView(pill("Lamp") { showLampStudio() }); bar.addView(space(7))
-        bar.addView(pill("Sound") { showSoundStudio() }); bar.addView(space(7))
-        bar.addView(pill("File") { fileCurrentNote() }); bar.addView(space(7))
-        bar.addView(pill("+  New") { createNote() })
+        bar.addView(pill("☺ Emoji") { showEmojiPicker() }); bar.addView(space(6))
+        bar.addView(pill("❝ Quote") { insertQuote() }); bar.addView(space(6))
+        bar.addView(pill("◷ Date") { insertAtCursor(SimpleDateFormat("d MMM yyyy · HH:mm",Locale.getDefault()).format(Date(now()))) }); bar.addView(space(6))
+        bar.addView(pill("⌕ Find") { showFindInLetter() }); bar.addView(space(6))
+        bar.addView(pill("Paper") { showPaperStudio() }); bar.addView(space(6))
+        bar.addView(pill("Ink") { showRibbonStudio() }); bar.addView(space(6))
+        bar.addView(pill("Lamp") { showLampStudio() }); bar.addView(space(6))
+        bar.addView(pill("File") { fileCurrentNote() }); bar.addView(space(6))
+        bar.addView(pill("+ New") { createNote() })
         barScroll.addView(bar)
         root.addView(barScroll,LinearLayout.LayoutParams(-1,dp(58)))
 
@@ -261,7 +270,10 @@ class MainActivity : Activity() {
             cornerRadius=dp(20).toFloat(); setColor(Color.rgb(249,247,240))
             setStroke(dp(1),Color.rgb(220,215,203))
         }
-        setOnClickListener { action() }
+        setOnClickListener {
+            performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+            action()
+        }
     }
     private fun pillSmall(text:String,action:()->Unit)=pill(text,action).apply {
         textSize=15f; setPadding(dp(9),0,dp(9),0)
@@ -273,6 +285,207 @@ class MainActivity : Activity() {
     private fun updateCounter(count:Int) { if (::counter.isInitialized) counter.text="$count  /  3 000" }
     private fun rounded(fill:Int,stroke:Int)=android.graphics.drawable.GradientDrawable().apply {
         cornerRadius=dp(12).toFloat(); setColor(fill); setStroke(dp(1),stroke)
+    }
+
+    private fun insertAtCursor(value:String) {
+        if (!::editor.isInitialized || value.isEmpty()) return
+        val a = editor.selectionStart.coerceIn(0,editor.length())
+        val b = editor.selectionEnd.coerceIn(0,editor.length())
+        val start = min(a,b)
+        val end = max(a,b)
+        editor.text?.replace(start,end,value)
+        editor.setSelection((start+value.length).coerceIn(0,editor.length()))
+        editor.requestFocus()
+    }
+
+    private fun insertQuote() {
+        val a = editor.selectionStart.coerceIn(0,editor.length())
+        val b = editor.selectionEnd.coerceIn(0,editor.length())
+        val start = min(a,b)
+        val end = max(a,b)
+        val selected = editor.text?.subSequence(start,end)?.toString().orEmpty()
+        val quoted = "“" + selected + "”"
+        editor.text?.replace(start,end,quoted)
+        if (selected.isEmpty()) editor.setSelection(start+1)
+        else editor.setSelection(start,start+quoted.length)
+        editor.requestFocus()
+    }
+
+    private fun showFindInLetter() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18),dp(8),dp(18),dp(8))
+        }
+        val input = EditText(this).apply {
+            hint = "Find a word or phrase"
+            setSingleLine(true)
+            textSize = 14f
+            background = rounded(Color.rgb(247,244,235),Color.rgb(222,216,204))
+            setPadding(dp(12),0,dp(12),0)
+        }
+        val status = TextView(this).apply {
+            text = "Search this letter"
+            textSize = 11f
+            setTextColor(Color.rgb(125,117,101))
+            setPadding(0,dp(9),0,dp(8))
+        }
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        lateinit var dialog: AlertDialog
+        fun moveToMatch(backwards:Boolean) {
+            val query = input.text.toString()
+            val content = editor.text.toString()
+            if (query.isBlank()) {
+                status.text = "Enter something to search for"
+                return
+            }
+            val anchor = if (backwards) (editor.selectionStart-query.length-1).coerceAtLeast(0)
+                else editor.selectionEnd.coerceAtLeast(0)
+            var index = if (backwards) content.lastIndexOf(query,anchor,true)
+                else content.indexOf(query,anchor,true)
+            if (index < 0) index = if (backwards) content.lastIndexOf(query,ignoreCase=true)
+                else content.indexOf(query,ignoreCase=true)
+            if (index < 0) {
+                status.text = "No matches in this letter"
+                return
+            }
+            editor.requestFocus()
+            editor.setSelection(index,index+query.length)
+            status.text = "Found at character " + (index+1)
+        }
+        actions.addView(pill("← Previous") { moveToMatch(true) },LinearLayout.LayoutParams(0,dp(38),1f))
+        actions.addView(space(8))
+        actions.addView(pill("Next →") { moveToMatch(false) },LinearLayout.LayoutParams(0,dp(38),1f))
+        panel.addView(input,LinearLayout.LayoutParams(-1,dp(46)))
+        panel.addView(status)
+        panel.addView(actions,LinearLayout.LayoutParams(-1,dp(42)))
+        dialog = AlertDialog.Builder(this).setTitle("Find in letter").setView(panel)
+            .setNegativeButton("Done",null).create()
+        dialog.show()
+    }
+
+    private fun showEmojiPicker() {
+        val emojiItems = listOf(
+            Triple("😀","grinning face","Faces"), Triple("😃","smiling face","Faces"),
+            Triple("😄","smile","Faces"), Triple("😁","beaming face","Faces"),
+            Triple("😆","laughing","Faces"), Triple("😅","smile sweat","Faces"),
+            Triple("😂","tears of joy","Faces"), Triple("🤣","rolling laugh","Faces"),
+            Triple("🥹","holding back tears","Faces"), Triple("😊","blush","Faces"),
+            Triple("😇","halo","Faces"), Triple("🙂","slight smile","Faces"),
+            Triple("🙃","upside down","Faces"), Triple("😉","wink","Faces"),
+            Triple("😍","heart eyes","Faces"), Triple("🥰","hearts","Faces"),
+            Triple("😘","kiss","Faces"), Triple("😋","tasty","Faces"),
+            Triple("😎","cool","Faces"), Triple("🤩","star struck","Faces"),
+            Triple("🥳","party","Faces"), Triple("😭","crying","Faces"),
+            Triple("😴","sleep","Faces"), Triple("🤔","thinking","Faces"),
+            Triple("❤️","red heart","Hearts"), Triple("🧡","orange heart","Hearts"),
+            Triple("💛","yellow heart","Hearts"), Triple("💚","green heart","Hearts"),
+            Triple("💙","blue heart","Hearts"), Triple("💜","purple heart","Hearts"),
+            Triple("🖤","black heart","Hearts"), Triple("🤍","white heart","Hearts"),
+            Triple("💗","growing heart","Hearts"), Triple("💞","revolving hearts","Hearts"),
+            Triple("💕","two hearts","Hearts"), Triple("💘","arrow heart","Hearts"),
+            Triple("🌷","tulip","Nature"), Triple("🌹","rose","Nature"),
+            Triple("🌻","sunflower","Nature"), Triple("🌿","herb","Nature"),
+            Triple("🍀","four leaf clover","Nature"), Triple("🌙","moon","Nature"),
+            Triple("⭐","star","Nature"), Triple("✨","sparkles","Nature"),
+            Triple("☀️","sun","Nature"), Triple("🌈","rainbow","Nature"),
+            Triple("☕","coffee","Food"), Triple("🍵","tea","Food"),
+            Triple("🍓","strawberry","Food"), Triple("🍒","cherries","Food"),
+            Triple("🍰","cake","Food"), Triple("🍫","chocolate","Food"),
+            Triple("🍕","pizza","Food"), Triple("🍯","honey","Food"),
+            Triple("📖","book","Objects"), Triple("📚","books","Objects"),
+            Triple("✉️","envelope","Objects"), Triple("📝","memo","Objects"),
+            Triple("🖋️","fountain pen","Objects"), Triple("🕯️","candle","Objects"),
+            Triple("🎧","headphones","Objects"), Triple("🎁","gift","Objects"),
+            Triple("✅","check","Symbols"), Triple("❣️","heart exclamation","Symbols"),
+            Triple("❔","question","Symbols"), Triple("💬","speech bubble","Symbols"),
+            Triple("→","right arrow","Symbols"), Triple("∞","infinity","Symbols")
+        )
+        val categories = listOf("All","Faces","Hearts","Nature","Food","Objects","Symbols")
+        var selectedCategory = "All"
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14),dp(6),dp(14),dp(8))
+        }
+        val search = EditText(this).apply {
+            hint = "Search emoji"
+            setSingleLine(true)
+            textSize = 14f
+            background = rounded(Color.rgb(247,244,235),Color.rgb(222,216,204))
+            setPadding(dp(12),0,dp(12),0)
+        }
+        val categoryScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+        }
+        val categoryBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        categoryScroll.addView(categoryBar)
+        val scroll = ScrollView(this)
+        val grid = android.widget.GridLayout(this).apply {
+            columnCount = 8
+            useDefaultMargins = false
+            setPadding(0,dp(8),0,dp(8))
+        }
+        scroll.addView(grid)
+        panel.addView(search,LinearLayout.LayoutParams(-1,dp(44)))
+        panel.addView(categoryScroll,LinearLayout.LayoutParams(-1,dp(48)))
+        panel.addView(scroll,LinearLayout.LayoutParams(-1,dp(340)))
+        lateinit var dialog: AlertDialog
+        fun render() {
+            grid.removeAllViews()
+            val query = search.text.toString().trim()
+            val filtered = emojiItems.filter {
+                (selectedCategory == "All" || it.third == selectedCategory) &&
+                    (query.isEmpty() || it.second.contains(query,true) || it.first.contains(query))
+            }
+            filtered.forEach { item ->
+                val cell = TextView(this).apply {
+                    text = item.first
+                    textSize = 25f
+                    gravity = Gravity.CENTER
+                    contentDescription = item.second
+                    background = rounded(Color.rgb(249,247,240),Color.rgb(235,230,219))
+                    setOnClickListener {
+                        insertAtCursor(item.first)
+                        dialog.dismiss()
+                    }
+                }
+                val params = android.widget.GridLayout.LayoutParams().apply {
+                    width = dp(39)
+                    height = dp(43)
+                    setMargins(dp(1),dp(1),dp(1),dp(1))
+                }
+                grid.addView(cell,params)
+            }
+            if (filtered.isEmpty()) {
+                val empty = TextView(this).apply {
+                    text = "No emoji found"
+                    textSize = 12f
+                    setTextColor(Color.GRAY)
+                    setPadding(dp(8),dp(12),dp(8),dp(12))
+                }
+                grid.addView(empty)
+            }
+        }
+        categories.forEach { category ->
+            categoryBar.addView(pill(category) {
+                selectedCategory = category
+                render()
+            },LinearLayout.LayoutParams(-2,dp(34)).apply {
+                rightMargin = dp(6)
+            })
+        }
+        search.addTextChangedListener(watcher { render() })
+        render()
+        dialog = AlertDialog.Builder(this).setTitle("Emoji studio").setView(panel)
+            .setNegativeButton("Done",null).create()
+        dialog.show()
+        dialog.window?.setLayout(-1,dp(470))
+        dialog.window?.setGravity(Gravity.BOTTOM)
     }
 
     private fun loadAll() {
@@ -346,7 +559,16 @@ class MainActivity : Activity() {
     }
     private fun saveActive(text:String) {
         val n=activeNote() ?: return
-        n.text=text; n.updatedAt=now(); persistNotes(); updateNoteMeta()
+        n.text=text
+        n.updatedAt=now()
+        updateNoteMeta()
+        pendingSave?.let { saveHandler.removeCallbacks(it) }
+        val task = Runnable {
+            persistNotes()
+            pendingSave = null
+        }
+        pendingSave = task
+        saveHandler.postDelayed(task,280L)
     }
     private fun noteTitle(n:NoteRecord)=n.text.lineSequence().firstOrNull { it.isNotBlank() }?.take(42) ?: "Untitled letter"
     private fun updateNoteMeta() {
@@ -748,10 +970,14 @@ class MainActivity : Activity() {
     private fun toast(s:String)=android.widget.Toast.makeText(this,s,android.widget.Toast.LENGTH_SHORT).show()
 
     override fun onPause() {
+        pendingSave?.let { saveHandler.removeCallbacks(it) }
+        pendingSave = null
         activeNote()?.let { it.text=editor.text.toString(); it.updatedAt=now() }
         persistNotes(); persistSettings(); super.onPause()
     }
     override fun onDestroy() {
+        pendingSave?.let { saveHandler.removeCallbacks(it) }
+        pendingSave = null
         try { tone?.release() } catch (_:Exception) { }
         tone=null; super.onDestroy()
     }
