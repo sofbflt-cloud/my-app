@@ -127,6 +127,7 @@ class MainActivity : Activity() {
     private var fontSize = 19
     private var marginSize = 26
     private var lampOn = false
+    private var lampTint = 0
     private var lampWarmth = 72
     private var lampIntensity = 62
     private var soundOn = true
@@ -819,6 +820,7 @@ class MainActivity : Activity() {
         fontSize=prefs.getInt("fontSize",19).coerceIn(14,30)
         marginSize=prefs.getInt("margin",26).coerceIn(14,50)
         lampOn=prefs.getBoolean("lampOn",false)
+        lampTint=prefs.getInt("lampTint",0).coerceIn(0,2)
         lampWarmth=prefs.getInt("warmth",72).coerceIn(0,100)
         lampIntensity=prefs.getInt("intensity",62).coerceIn(0,100)
         soundOn=prefs.getBoolean("sound",true)
@@ -846,7 +848,8 @@ class MainActivity : Activity() {
         val e=prefs.edit().putInt("paper",selectedPaper).putInt("capsule",selectedCapsule)
             .putInt("rail",selectedRail).putInt("ink",selectedInk).putInt("darkness",inkDarkness)
             .putInt("fontSize",fontSize).putInt("margin",marginSize).putBoolean("lampOn",lampOn)
-            .putInt("warmth",lampWarmth).putInt("intensity",lampIntensity).putBoolean("sound",soundOn)
+            .putInt("lampTint",lampTint).putInt("warmth",lampWarmth)
+            .putInt("intensity",lampIntensity).putBoolean("sound",soundOn)
             .putBoolean("curved",curvedPaper).putBoolean("ruled",ruledPaper)
             .putBoolean("embossed",embossedMark).putBoolean("charm",showCharm).putBoolean("crossOut",correctionCrossOut)
             .putBoolean("gardenEnabled",gardenEnabled).putInt("gardenStyle",gardenStyle)
@@ -1547,6 +1550,13 @@ class MainActivity : Activity() {
             showMachine=it
             applyAppearance()
         })
+        p.addView(section("LAMP COLOUR"))
+        listOf("Moonlight","Rose","Sage").forEachIndexed { index,name ->
+            p.addView(choiceRow(name,lampTint==index) {
+                lampTint=index
+                applyAppearance()
+            })
+        }
         p.addView(section("LIGHT"))
         p.addView(seekRow("Warmth",0,100,lampWarmth) {
             lampWarmth=it
@@ -1706,6 +1716,7 @@ class MainActivity : Activity() {
         paperView.ruled = ruledPaper
         paperView.embossed = embossedMark
         paperView.lampOn = lampOn
+        paperView.lampTint = lampTint
         paperView.lampWarmth = lampWarmth
         paperView.lampIntensity = lampIntensity
         paperView.lampBeamWidth = lampBeamWidth
@@ -1729,6 +1740,7 @@ class MainActivity : Activity() {
         railView.railColor = railColors[selectedRail]
         railView.capsuleStyle = selectedCapsule
         railView.lampOn = lampOn
+        railView.lampTint = lampTint
         railView.charm = showCharm
         railView.charmGlyph = charmGlyphs[selectedCharm]
         railView.secondCharm = showSecondCharm
@@ -2840,6 +2852,7 @@ private class PaperView(context:Context):View(context) {
     var embossed=false
     var paperMarkGlyph="✳"
     var lampOn=false
+    var lampTint=0
     var lampWarmth=72
     var lampIntensity=62
     var lampBeamWidth=78
@@ -3038,9 +3051,14 @@ private class PaperView(context:Context):View(context) {
             val sourceY=if(spotlightY>0f) spotlightY.coerceIn(top+dp(100),bottom-dp(40))
                 else top+(bottom-top)*.58f
             val warmth=(lampWarmth/100f)
-            val red=255
-            val green=(218+warmth*26).toInt().coerceIn(0,255)
-            val blue=(160+warmth*58).toInt().coerceIn(0,255)
+            val tint=when(lampTint) {
+                1 -> intArrayOf(255,183,202)  // Rose
+                2 -> intArrayOf(190,220,178)  // Sage
+                else -> intArrayOf(191,214,250) // Moonlight
+            }
+            val red=(tint[0]+(255-tint[0])*warmth*.18f).toInt().coerceIn(0,255)
+            val green=(tint[1]+(235-tint[1])*warmth*.18f).toInt().coerceIn(0,255)
+            val blue=(tint[2]+(205-tint[2])*warmth*.18f).toInt().coerceIn(0,255)
             val strength=(94+lampIntensity*1.25f).toInt().coerceIn(70,220)
             val spread=(right-left)*(lampBeamWidth/100f)*.5f
             val beam=Path().apply {
@@ -3108,6 +3126,7 @@ private class TypewriterView(context:Context):View(context) {
     var railColor=Color.rgb(75,79,80)
     var capsuleStyle=0
     var lampOn=false
+    var lampTint=0
     var charm=true
     var charmGlyph="✦"
     var secondCharm=false
@@ -3170,8 +3189,17 @@ private class TypewriterView(context:Context):View(context) {
         val bottom=y+capsuleH/2f
 
         if(lampOn) {
+            val lampColor=when(lampTint) {
+                1 -> intArrayOf(255,190,207)
+                2 -> intArrayOf(195,224,184)
+                else -> intArrayOf(202,220,250)
+            }
             paint.shader=RadialGradient(x,y-34f*d,dp(185).toFloat(),
-                intArrayOf(Color.argb(116,255,230,187),Color.argb(42,255,215,150),Color.TRANSPARENT),
+                intArrayOf(
+                    Color.argb(116,lampColor[0],lampColor[1],lampColor[2]),
+                    Color.argb(42,lampColor[0],lampColor[1],lampColor[2]),
+                    Color.TRANSPARENT
+                ),
                 floatArrayOf(0f,.48f,1f),Shader.TileMode.CLAMP)
             canvas.drawCircle(x,y-34f*d,dp(185).toFloat(),paint)
             paint.shader=null
