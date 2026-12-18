@@ -335,7 +335,7 @@ class MainActivity : Activity() {
 
     private fun showBox() {
         val panel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(8),dp(16),dp(6)) }
-        val search=EditText(this).apply { hint="Search notes"; singleLine=true; textSize=14f; background=rounded(Color.rgb(247,244,235),Color.rgb(222,216,204)) }
+        val search=EditText(this).apply { hint="Search notes"; setSingleLine(true); textSize=14f; background=rounded(Color.rgb(247,244,235),Color.rgb(222,216,204)) }
         panel.addView(search,LinearLayout.LayoutParams(-1,dp(44)))
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER }
         actions.addView(pill("New note +") { createNote(); boxDialog?.dismiss() },LinearLayout.LayoutParams(0,dp(40),1f))
@@ -534,7 +534,7 @@ class MainActivity : Activity() {
     }
     private fun showSettingsSearch() {
         val p=studioPanel()
-        val input=EditText(this).apply { hint="Search settings"; singleLine=true; textSize=14f }
+        val input=EditText(this).apply { hint="Search settings"; setSingleLine(true); textSize=14f }
         p.addView(input)
         val results=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         p.addView(results)
