@@ -72,6 +72,7 @@ class MainActivity : Activity() {
 
     private lateinit var prefs: android.content.SharedPreferences
     private lateinit var root: LinearLayout
+    private lateinit var stage: FrameLayout
     private lateinit var editor: EditText
     private lateinit var paperView: PaperView
     private lateinit var railView: TypewriterView
@@ -105,6 +106,12 @@ class MainActivity : Activity() {
     private var currentDividerFilter = ""
     private var pdfSizeIndex = 0
     private var overrideInk: Int? = null
+    private var railOffsetY = 0f
+    private var railCapsuleWidth = 86
+    private var railCapsuleHeight = 36
+    private var railThickness = 6
+    private var railFollowsCaret = true
+    private var paperCurve = 48
     private val saveHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var pendingSave: Runnable? = null
 
@@ -132,39 +139,27 @@ class MainActivity : Activity() {
     private fun buildScreen() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(239,234,222))
+            setBackgroundColor(Color.rgb(37,38,41))
         }
         setContentView(root)
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14),dp(7),dp(14),dp(7))
-            setBackgroundColor(Color.rgb(239,234,222))
-        }
-        header.addView(pill("▣  Box") { showBox() }, LinearLayout.LayoutParams(dp(78),dp(36)))
-        val center = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-        center.addView(label("P A P E R  /  I N K",10f,Color.rgb(105,99,85),true))
-        header.addView(center,LinearLayout.LayoutParams(0,dp(42),1f))
-        counter = label("0 / 3 000",10f,Color.rgb(105,99,85),true)
-        header.addView(counter,LinearLayout.LayoutParams(dp(65),dp(36)))
-        header.addView(pill("↗") { shareNote() },LinearLayout.LayoutParams(dp(38),dp(36)))
-        header.addView(space(5))
-        header.addView(pill("◉ Studio") { showStudio() },LinearLayout.LayoutParams(dp(82),dp(36)))
-        root.addView(header,LinearLayout.LayoutParams(-1,dp(58)))
-
-        val meta = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(19),0,dp(19),0)
-            setBackgroundColor(Color.rgb(239,234,222))
-        }
-        statusText = label("A little room for wonder.",12f,Color.rgb(104,101,91))
-        meta.addView(statusText,LinearLayout.LayoutParams(0,dp(34),1f))
-        meta.addView(pillSmall("···") { showNoteActions() })
-        root.addView(meta,LinearLayout.LayoutParams(-1,dp(36)))
-
-        val stage = FrameLayout(this)
+        statusText = label("A little room for wonder.",11f,Color.rgb(132,128,119))
+        stage = FrameLayout(this).apply { setBackgroundColor(Color.rgb(37,38,41)) }
         root.addView(stage,LinearLayout.LayoutParams(-1,0,1f))
+        counter = label("0 / 3 000",10f,Color.rgb(226,222,211),true)
+        stage.addView(IconToolButton(this,"back","Open your notes") { showBox() },
+            FrameLayout.LayoutParams(dp(38),dp(38),Gravity.TOP or Gravity.START).apply {
+                leftMargin=dp(10); topMargin=dp(5)
+            })
+        val topActions = LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+            addView(counter,LinearLayout.LayoutParams(dp(66),dp(36)))
+            addView(IconToolButton(this@MainActivity,"share","Share letter") { shareNote() },
+                LinearLayout.LayoutParams(dp(38),dp(38)))
+        }
+        stage.addView(topActions,FrameLayout.LayoutParams(-2,dp(40),Gravity.TOP or Gravity.END).apply {
+            rightMargin=dp(12); topMargin=dp(4)
+        })
         paperView = PaperView(this)
         stage.addView(paperView,FrameLayout.LayoutParams(-1,-1))
         editor = EditText(this).apply {
@@ -193,33 +188,90 @@ class MainActivity : Activity() {
         val railParams = FrameLayout.LayoutParams(-1,dp(130),Gravity.BOTTOM)
         railParams.bottomMargin = dp(5)
         stage.addView(railView,railParams)
-        railView.setOnLongClickListener {
-            lampOn = !lampOn; applyAppearance()
-            toast(if (lampOn) "Night writing is on" else "Night writing is off")
-            true
+        railView.capsuleWidth=railCapsuleWidth
+        railView.capsuleHeight=railCapsuleHeight
+        railView.railThickness=railThickness
+        railView.post { applyRailTranslation() }
+        var dragStartX=0f
+        var dragStartY=0f
+        var startProgress=railView.progress
+        var startOffset=railOffsetY
+        var didDrag=false
+        railView.setOnTouchListener { view,event ->
+            when(event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    dragStartX=event.rawX; dragStartY=event.rawY
+                    startProgress=railView.progress; startOffset=railOffsetY
+                    didDrag=false
+                    true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dx=event.rawX-dragStartX
+                    val dy=event.rawY-dragStartY
+                    if(kotlin.math.abs(dy)>dp(7) && kotlin.math.abs(dy)>kotlin.math.abs(dx)) {
+                        didDrag=true
+                        railOffsetY=(startOffset+dy/resources.displayMetrics.density)
+                            .coerceIn(-(max(0,stage.height-dp(112))/resources.displayMetrics.density),0f)
+                        applyRailTranslation()
+                    } else if(kotlin.math.abs(dx)>dp(5)) {
+                        didDrag=true
+                        railFollowsCaret=false
+                        railView.progress=(startProgress+dx/max(1,view.width)*1.65f).coerceIn(0f,1f)
+                        paperView.spotlightX=railView.progress
+                        paperView.invalidate()
+                        railView.invalidate()
+                    }
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    if(didDrag) {
+                        persistSettings()
+                        view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                    } else showLampStudio()
+                    true
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> true
+                else -> true
+            }
         }
-        railView.setOnClickListener { showLampStudio() }
 
-        val barScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            setBackgroundColor(Color.rgb(239,234,222))
+        val barScroll=HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled=false
+            isFillViewport=true
+            clipToPadding=false
+            setBackgroundColor(Color.TRANSPARENT)
+            setPadding(dp(14),0,dp(14),0)
         }
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12),dp(8),dp(12),dp(8))
+        val bar=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER
+            setPadding(dp(8),dp(5),dp(8),dp(5))
+            background=android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius=dp(24).toFloat()
+                setColor(Color.rgb(249,247,241))
+                setStroke(dp(1),Color.rgb(232,228,218))
+            }
+            elevation=dp(5).toFloat()
         }
-        bar.addView(pill("☺ Emoji") { showEmojiPicker() }); bar.addView(space(6))
-        bar.addView(pill("❝ Quote") { insertQuote() }); bar.addView(space(6))
-        bar.addView(pill("◷ Date") { insertAtCursor(SimpleDateFormat("d MMM yyyy · HH:mm",Locale.getDefault()).format(Date(now()))) }); bar.addView(space(6))
-        bar.addView(pill("⌕ Find") { showFindInLetter() }); bar.addView(space(6))
-        bar.addView(pill("Paper") { showPaperStudio() }); bar.addView(space(6))
-        bar.addView(pill("Ink") { showRibbonStudio() }); bar.addView(space(6))
-        bar.addView(pill("Lamp") { showLampStudio() }); bar.addView(space(6))
-        bar.addView(pill("File") { fileCurrentNote() }); bar.addView(space(6))
-        bar.addView(pill("+ New") { createNote() })
-        barScroll.addView(bar)
-        root.addView(barScroll,LinearLayout.LayoutParams(-1,dp(58)))
+        fun addTool(icon:String,description:String,action:()->Unit) {
+            bar.addView(IconToolButton(this,icon,description,action),
+                LinearLayout.LayoutParams(dp(39),dp(38)).apply {
+                    leftMargin=dp(2); rightMargin=dp(2)
+                })
+        }
+        addTool("keyboard","Hide keyboard") {
+            val imm=getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            imm.hideSoftInputFromWindow(editor.windowToken,0)
+        }
+        addTool("box","Open Box") { showBox() }
+        addTool("heart","Insert heart") { insertAtCursor("♥") }
+        addTool("page","Paper settings") { showPaperStudio() }
+        addTool("search","Find in letter") { showFindInLetter() }
+        addTool("emoji","Emoji keyboard") { showEmojiPicker() }
+        addTool("lamp","Light settings") { showLampStudio() }
+        addTool("more","Open Studio") { showStudio() }
+        barScroll.addView(bar,HorizontalScrollView.LayoutParams(-2,dp(48)))
+        root.addView(barScroll,LinearLayout.LayoutParams(-1,dp(56)))
 
         editor.addTextChangedListener(object: TextWatcher {
             override fun beforeTextChanged(s: CharSequence?,start:Int,count:Int,after:Int) {
@@ -245,11 +297,13 @@ class MainActivity : Activity() {
                     updateCounter(s?.length ?: 0)
                     val layout = editor.layout
                     val selection = editor.selectionStart.coerceAtLeast(0)
-                    if (layout != null && selection <= (s?.length ?: 0)) {
+                    if (railFollowsCaret && layout != null && selection <= (s?.length ?: 0)) {
                         val x = layout.getPrimaryHorizontal(selection)-editor.scrollX
                         railView.progress = (x/max(1,editor.width-editor.paddingLeft-editor.paddingRight)).coerceIn(0f,1f)
                     }
+                    paperView.spotlightX=railView.progress
                     railView.invalidate()
+                    paperView.invalidate()
                     if (soundOn && count > 0) playKey()
                 }
             }
@@ -526,10 +580,16 @@ class MainActivity : Activity() {
         lampIntensity=prefs.getInt("intensity",62).coerceIn(0,100)
         soundOn=prefs.getBoolean("sound",true)
         correctionCrossOut=prefs.getBoolean("crossOut",false)
-        curvedPaper=prefs.getBoolean("curved",false)
+        curvedPaper=prefs.getBoolean("curved",true)
         ruledPaper=prefs.getBoolean("ruled",false)
         embossedMark=prefs.getBoolean("embossed",false)
         showCharm=prefs.getBoolean("charm",true)
+        railOffsetY=prefs.getFloat("railOffsetY",0f)
+        railCapsuleWidth=prefs.getInt("railCapsuleWidth",86).coerceIn(66,118)
+        railCapsuleHeight=prefs.getInt("railCapsuleHeight",36).coerceIn(26,48)
+        railThickness=prefs.getInt("railThickness",6).coerceIn(3,14)
+        railFollowsCaret=prefs.getBoolean("railFollowsCaret",true)
+        paperCurve=prefs.getInt("paperCurve",48).coerceIn(18,82)
         overrideInk=if(prefs.contains("customInk")) prefs.getInt("customInk",Color.BLACK) else null
     }
     private fun persistSettings() {
@@ -539,6 +599,9 @@ class MainActivity : Activity() {
             .putInt("warmth",lampWarmth).putInt("intensity",lampIntensity).putBoolean("sound",soundOn)
             .putBoolean("curved",curvedPaper).putBoolean("ruled",ruledPaper)
             .putBoolean("embossed",embossedMark).putBoolean("charm",showCharm).putBoolean("crossOut",correctionCrossOut)
+            .putFloat("railOffsetY",railOffsetY).putInt("railCapsuleWidth",railCapsuleWidth)
+            .putInt("railCapsuleHeight",railCapsuleHeight).putInt("railThickness",railThickness)
+            .putBoolean("railFollowsCaret",railFollowsCaret).putInt("paperCurve",paperCurve)
         if (overrideInk!=null) e.putInt("customInk",overrideInk!!) else e.remove("customInk")
         e.apply()
     }
@@ -724,6 +787,8 @@ class MainActivity : Activity() {
         p.addView(toggleRow("Curved paper",curvedPaper) { curvedPaper=it; applyAppearance() })
         p.addView(toggleRow("Ruled paper",ruledPaper) { ruledPaper=it; applyAppearance() })
         p.addView(toggleRow("Embossed paper mark",embossedMark) { embossedMark=it; applyAppearance() })
+        p.addView(section("CURVED PAGE EDGE"))
+        p.addView(seekRow("Top corner roundness",18,82,paperCurve) { paperCurve=it; applyAppearance() })
         p.addView(section("TYPE SIZE"))
         p.addView(seekRow("Type size",14,30,fontSize) { fontSize=it; editor.textSize=it.toFloat(); persistSettings() })
         p.addView(section("MARGINS"))
@@ -748,6 +813,19 @@ class MainActivity : Activity() {
         capsuleNames.forEachIndexed { i,n -> p.addView(choiceRow(n,i==selectedCapsule) { selectedCapsule=i; applyAppearance() }) }
         p.addView(section("RAIL FINISH"))
         railNames.forEachIndexed { i,n -> p.addView(choiceRow(n,i==selectedRail) { selectedRail=i; applyAppearance() }) }
+        p.addView(section("MECHANISM SHAPE"))
+        p.addView(seekRow("Capsule width",66,118,railCapsuleWidth) { railCapsuleWidth=it; applyAppearance() })
+        p.addView(seekRow("Capsule height",26,48,railCapsuleHeight) { railCapsuleHeight=it; applyAppearance() })
+        p.addView(seekRow("Rail thickness",3,14,railThickness) { railThickness=it; applyAppearance() })
+        p.addView(section("MOVEMENT"))
+        p.addView(toggleRow("Follow the writing cursor",railFollowsCaret) { railFollowsCaret=it; persistSettings() })
+        p.addView(seekRow("Vertical rail position",-180,0,railOffsetY.toInt()) {
+            railOffsetY=it.toFloat(); applyRailTranslation(); persistSettings()
+        })
+        p.addView(choiceRow("Reset mechanism position",false) {
+            railOffsetY=0f; railView.progress=.5f; railFollowsCaret=true
+            applyRailTranslation(); applyAppearance()
+        })
         p.addView(toggleRow("Hang a little charm",showCharm) { showCharm=it; applyAppearance() })
         showPanel("Capsule & rail",p)
     }
@@ -797,11 +875,17 @@ class MainActivity : Activity() {
     private fun applyAppearance() {
         if(!::root.isInitialized || !::editor.isInitialized) return
         val paper=papers[selectedPaper]
-        val base=if(selectedPaper==papers.lastIndex) Color.rgb(33,33,31) else Color.rgb(239,234,222)
+        val base=Color.rgb(37,38,41)
         root.setBackgroundColor(base)
+        stage.setBackgroundColor(base)
         paperView.paperColor=paper.color; paperView.accentColor=paper.accent
-        paperView.curved=curvedPaper; paperView.ruled=ruledPaper; paperView.embossed=embossedMark
+        paperView.curved=curvedPaper; paperView.cornerRadiusDp=paperCurve
+        paperView.ruled=ruledPaper; paperView.embossed=embossedMark
         paperView.lampOn=lampOn; paperView.lampWarmth=lampWarmth; paperView.lampIntensity=lampIntensity
+        paperView.spotlightX=railView.progress
+        railView.capsuleWidth=railCapsuleWidth
+        railView.capsuleHeight=railCapsuleHeight
+        railView.railThickness=railThickness
         val ink=overrideInk ?: inkColors[selectedInk]
         paperView.inkColor=ink
         editor.setTextColor(darken(ink,inkDarkness))
@@ -811,11 +895,19 @@ class MainActivity : Activity() {
         railView.railColor=railColors[selectedRail]; railView.lampOn=lampOn; railView.charm=showCharm
         paperView.invalidate(); railView.invalidate()
         window.statusBarColor=base; window.navigationBarColor=base
-        window.decorView.systemUiVisibility=if(selectedPaper==papers.lastIndex) 0 else
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window.decorView.systemUiVisibility=0
+        applyRailTranslation()
         persistSettings()
     }
     private fun darken(c:Int,v:Int)=Color.rgb((Color.red(c)*v/100f).toInt(),(Color.green(c)*v/100f).toInt(),(Color.blue(c)*v/100f).toInt())
+
+    private fun applyRailTranslation() {
+        if (!::stage.isInitialized || !::railView.isInitialized) return
+        val density=resources.displayMetrics.density
+        val minOffset=-(max(0,stage.height-dp(112))/density)
+        railOffsetY=railOffsetY.coerceIn(minOffset,0f)
+        railView.translationY=railOffsetY*density
+    }
 
     private fun playKey() {
         val t=now(); if(t-lastSoundAt<48L) return; lastSoundAt=t
@@ -983,62 +1075,258 @@ class MainActivity : Activity() {
     }
 }
 
+private class IconToolButton(
+    context:Context,
+    private val iconName:String,
+    description:String,
+    private val action:()->Unit
+):View(context) {
+    private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+    init {
+        isClickable=true
+        isFocusable=true
+        contentDescription=description
+        setOnClickListener {
+            performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+            action()
+        }
+    }
+    override fun onDraw(canvas:Canvas) {
+        super.onDraw(canvas)
+        val cx=width/2f
+        val cy=height/2f
+        val u=resources.displayMetrics.density
+        val a=dp(8).toFloat()
+        paint.color=Color.rgb(119,116,108)
+        paint.style=Paint.Style.STROKE
+        paint.strokeWidth=1.7f*u
+        paint.strokeCap=Paint.Cap.ROUND
+        paint.strokeJoin=Paint.Join.ROUND
+        when(iconName) {
+            "back" -> {
+                val p=Path().apply {
+                    moveTo(cx+a*.9f,cy-a); lineTo(cx-a*.25f,cy); lineTo(cx+a*.9f,cy+a)
+                    moveTo(cx-a*.15f,cy); lineTo(cx+a*1.25f,cy)
+                }
+                canvas.drawPath(p,paint)
+            }
+            "keyboard" -> {
+                val p=Path().apply { moveTo(cx-a,cy-a*.35f); lineTo(cx,cy+a*.55f); lineTo(cx+a,cy-a*.35f) }
+                canvas.drawPath(p,paint)
+            }
+            "box" -> {
+                canvas.drawRoundRect(RectF(cx-a,cy-a*.45f,cx+a,cy+a*.8f),2f*u,2f*u,paint)
+                canvas.drawLine(cx-a*.52f,cy-a*.45f,cx-a*.52f,cy-a*.85f,paint)
+                canvas.drawLine(cx+a*.52f,cy-a*.45f,cx+a*.52f,cy-a*.85f,paint)
+                canvas.drawLine(cx-a*.52f,cy-a*.85f,cx+a*.52f,cy-a*.85f,paint)
+                canvas.drawLine(cx-a,cy-a*.05f,cx+a,cy-a*.05f,paint)
+            }
+            "heart" -> {
+                val p=Path().apply {
+                    moveTo(cx,cy+a*.95f)
+                    cubicTo(cx-a*1.7f,cy-a*.05f,cx-a*.85f,cy-a*1.35f,cx,cy-a*.55f)
+                    cubicTo(cx+a*.85f,cy-a*1.35f,cx+a*1.7f,cy-a*.05f,cx,cy+a*.95f)
+                }
+                canvas.drawPath(p,paint)
+            }
+            "page" -> {
+                val r=RectF(cx-a*.78f,cy-a,cx+a*.65f,cy+a)
+                canvas.drawRoundRect(r,2f*u,2f*u,paint)
+                val p=Path().apply {
+                    moveTo(cx+a*.12f,cy-a); lineTo(cx+a*.65f,cy-a*.47f)
+                    lineTo(cx+a*.12f,cy-a*.47f); close()
+                }
+                canvas.drawPath(p,paint)
+                canvas.drawLine(cx-a*.42f,cy-a*.05f,cx+a*.32f,cy-a*.05f,paint)
+                canvas.drawLine(cx-a*.42f,cy+a*.3f,cx+a*.32f,cy+a*.3f,paint)
+            }
+            "search" -> {
+                canvas.drawCircle(cx-a*.22f,cy-a*.18f,a*.58f,paint)
+                canvas.drawLine(cx+a*.2f,cy+a*.27f,cx+a*.92f,cy+a*.98f,paint)
+            }
+            "emoji" -> {
+                canvas.drawCircle(cx,cy,a*.95f,paint)
+                paint.style=Paint.Style.FILL
+                canvas.drawCircle(cx-a*.32f,cy-a*.2f,1.35f*u,paint)
+                canvas.drawCircle(cx+a*.32f,cy-a*.2f,1.35f*u,paint)
+                paint.style=Paint.Style.STROKE
+                val smile=Path().apply {
+                    moveTo(cx-a*.42f,cy+a*.18f); quadTo(cx,cy+a*.72f,cx+a*.42f,cy+a*.18f)
+                }
+                canvas.drawPath(smile,paint)
+            }
+            "lamp" -> {
+                val shade=Path().apply {
+                    moveTo(cx-a*.78f,cy-a*.5f); lineTo(cx+a*.78f,cy-a*.5f)
+                    lineTo(cx+a*.42f,cy+a*.02f); lineTo(cx-a*.42f,cy+a*.02f); close()
+                }
+                canvas.drawPath(shade,paint)
+                canvas.drawLine(cx,cy+a*.02f,cx,cy+a*.72f,paint)
+                canvas.drawLine(cx-a*.48f,cy+a*.72f,cx+a*.48f,cy+a*.72f,paint)
+                canvas.drawLine(cx-a*.5f,cy-a*.78f,cx-a*.9f,cy-a*1.2f,paint)
+                canvas.drawLine(cx+a*.5f,cy-a*.78f,cx+a*.9f,cy-a*1.2f,paint)
+            }
+            "share" -> {
+                val p=Path().apply {
+                    moveTo(cx,cy+a*.62f); lineTo(cx,cy-a*.9f)
+                    moveTo(cx-a*.52f,cy-a*.35f); lineTo(cx,cy-a*.9f); lineTo(cx+a*.52f,cy-a*.35f)
+                    moveTo(cx-a*.9f,cy+a*.15f); lineTo(cx-a*.9f,cy+a*.92f)
+                    lineTo(cx+a*.9f,cy+a*.92f); lineTo(cx+a*.9f,cy+a*.15f)
+                }
+                canvas.drawPath(p,paint)
+            }
+            else -> {
+                val p=Path().apply {
+                    moveTo(cx,cy-a*1.15f); lineTo(cx+a*.25f,cy-a*.25f)
+                    lineTo(cx+a*1.12f,cy); lineTo(cx+a*.25f,cy+a*.25f)
+                    lineTo(cx,cy+a*1.15f); lineTo(cx-a*.25f,cy+a*.25f)
+                    lineTo(cx-a*1.12f,cy); lineTo(cx-a*.25f,cy-a*.25f); close()
+                }
+                canvas.drawPath(p,paint)
+                paint.style=Paint.Style.FILL
+                canvas.drawCircle(cx,cy,1.3f*u,paint)
+            }
+        }
+        paint.style=Paint.Style.FILL
+    }
+    private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
+}
+
 private class PaperView(context:Context):View(context) {
     var paperColor=Color.rgb(247,242,227)
     var inkColor=Color.rgb(57,53,44)
     var accentColor=Color.rgb(128,143,123)
-    var curved=false
+    var curved=true
+    var cornerRadiusDp=48
     var ruled=false
     var embossed=false
     var lampOn=false
     var lampWarmth=72
     var lampIntensity=62
+    var spotlightX=.5f
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     private val fibers=(0 until 620).map { i ->
         Triple(((i*73+19)%997)/997f,((i*191+47)%991)/991f,if(i%7==0)1.1f else .45f)
     }
+    init { setLayerType(View.LAYER_TYPE_SOFTWARE,null) }
+
     override fun onDraw(canvas:Canvas) {
         super.onDraw(canvas)
-        val w=width.toFloat(); val h=height.toFloat()
-        paint.shader=LinearGradient(0f,0f,w,h,lighten(paperColor,.045f),paperColor,Shader.TileMode.CLAMP)
-        canvas.drawRect(0f,0f,w,h,paint); paint.shader=null
+        val w=width.toFloat()
+        val h=height.toFloat()
+        canvas.drawColor(Color.rgb(37,38,41))
+        val left=dp(8).toFloat()
+        val right=w-dp(8).toFloat()
+        val top=dp(18).toFloat()
+        val bottom=h-dp(3).toFloat()
+        val radius=dp(if(curved) cornerRadiusDp else 18).toFloat()
+        val page=Path().apply {
+            moveTo(left+radius,top)
+            lineTo(right-radius,top)
+            quadTo(right,top,right,top+radius)
+            lineTo(right,bottom)
+            lineTo(left,bottom)
+            lineTo(left,top+radius)
+            quadTo(left,top,left+radius,top)
+            close()
+        }
+        paint.shader=null
+        paint.color=paperColor
+        paint.setShadowLayer(dp(15).toFloat(),0f,dp(7).toFloat(),Color.argb(125,0,0,0))
+        canvas.drawPath(page,paint)
+        paint.clearShadowLayer()
+        canvas.save()
+        canvas.clipPath(page)
+
+        paint.shader=LinearGradient(left,top,right,bottom,
+            lighten(paperColor,.075f),paperColor,Shader.TileMode.CLAMP)
+        canvas.drawRect(left,top,right,bottom,paint)
+        paint.shader=null
         fibers.forEachIndexed { i,p ->
-            paint.color=if(i%3==0) Color.argb(18,109,92,65) else Color.argb(11,109,92,65)
-            canvas.drawCircle(p.first*w,p.second*h,p.third,paint)
+            paint.color=if(i%3==0) Color.argb(18,109,92,65) else Color.argb(10,109,92,65)
+            canvas.drawCircle(left+p.first*(right-left),top+p.second*(bottom-top),p.third,paint)
         }
-        paint.shader=RadialGradient(w*.48f,h*.48f,max(w,h)*.8f,
-            intArrayOf(Color.argb(18,255,255,255),Color.TRANSPARENT,Color.argb(24,76,61,38)),
-            floatArrayOf(0f,.68f,1f),Shader.TileMode.CLAMP)
-        canvas.drawRect(0f,0f,w,h,paint); paint.shader=null
-        paint.shader=LinearGradient(0f,0f,dp(34).toFloat(),0f,Color.argb(44,68,57,39),Color.TRANSPARENT,Shader.TileMode.CLAMP)
-        canvas.drawRect(0f,0f,dp(34).toFloat(),h,paint)
-        paint.shader=LinearGradient(w,0f,w-dp(38),0f,Color.argb(55,68,57,39),Color.TRANSPARENT,Shader.TileMode.CLAMP)
-        canvas.drawRect(w-dp(38),0f,w,h,paint); paint.shader=null
+        paint.shader=RadialGradient(w*.48f,h*.43f,max(w,h)*.88f,
+            intArrayOf(Color.argb(15,255,255,255),Color.TRANSPARENT,Color.argb(42,65,53,38)),
+            floatArrayOf(0f,.64f,1f),Shader.TileMode.CLAMP)
+        canvas.drawRect(left,top,right,bottom,paint)
+        paint.shader=null
+
+        paint.shader=LinearGradient(left,0f,left+dp(34),0f,
+            Color.argb(48,68,57,39),Color.TRANSPARENT,Shader.TileMode.CLAMP)
+        canvas.drawRect(left,top,left+dp(34),bottom,paint)
+        paint.shader=LinearGradient(right,0f,right-dp(38),0f,
+            Color.argb(58,68,57,39),Color.TRANSPARENT,Shader.TileMode.CLAMP)
+        canvas.drawRect(right-dp(38),top,right,bottom,paint)
+        paint.shader=null
+
         if(curved) {
-            paint.shader=LinearGradient(w-dp(62).toFloat(),0f,w,0f,
-                intArrayOf(Color.TRANSPARENT,Color.argb(32,60,50,35),Color.argb(90,60,50,35)),null,Shader.TileMode.CLAMP)
-            canvas.drawRect(w-dp(62),0f,w,h,paint); paint.shader=null
+            paint.shader=LinearGradient(right-dp(74),top,right,top,
+                intArrayOf(Color.TRANSPARENT,Color.argb(24,60,50,35),Color.argb(72,60,50,35)),null,Shader.TileMode.CLAMP)
+            canvas.drawRect(right-dp(74),top,right,bottom,paint)
+            paint.shader=null
+            paint.color=Color.argb(72,255,255,255)
+            paint.style=Paint.Style.STROKE
+            paint.strokeWidth=dp(1).toFloat()
+            canvas.drawPath(page,paint)
+            paint.style=Paint.Style.FILL
         }
+
         if(ruled) {
             paint.color=Color.argb(28,Color.red(accentColor),Color.green(accentColor),Color.blue(accentColor))
             paint.strokeWidth=dp(1).toFloat()
-            var y=dp(95).toFloat()
-            while(y<h-dp(155)) { canvas.drawLine(dp(25).toFloat(),y,w-dp(25),y,paint); y+=dp(30) }
+            var y=top+dp(95).toFloat()
+            while(y<bottom-dp(155)) {
+                canvas.drawLine(left+dp(25),y,right-dp(25),y,paint)
+                y+=dp(30)
+            }
         }
         if(embossed) {
             paint.color=Color.argb(48,Color.red(accentColor),Color.green(accentColor),Color.blue(accentColor))
-            paint.textSize=dp(17).toFloat(); paint.typeface=Typeface.create("serif",Typeface.ITALIC)
-            canvas.drawText("✳",w-dp(44).toFloat(),dp(45).toFloat(),paint)
+            paint.textSize=dp(17).toFloat()
+            paint.typeface=Typeface.create("serif",Typeface.ITALIC)
+            canvas.drawText("✳",right-dp(44).toFloat(),top+dp(45).toFloat(),paint)
         }
+
         if(lampOn) {
-            val warm=(255-lampWarmth*.75f).toInt(); val cool=(lampWarmth*.42f).toInt()
-            val alpha=(lampIntensity*1.65f).toInt().coerceIn(0,165)
-            paint.shader=RadialGradient(w*.5f,h*.69f,max(w,h)*.72f,
-                intArrayOf(Color.argb(alpha,255,warm,cool),Color.argb(alpha/3,255,warm,cool),Color.TRANSPARENT),
-                floatArrayOf(0f,.56f,1f),Shader.TileMode.CLAMP)
-            canvas.drawRect(0f,0f,w,h,paint); paint.shader=null
+            val x=left+(right-left)*spotlightX.coerceIn(.05f,.95f)
+            val sourceY=top+(bottom-top)*.70f
+            val warm=(255-lampWarmth*.62f).toInt().coerceIn(170,255)
+            val cool=(lampWarmth*.30f).toInt().coerceIn(0,55)
+            val strength=(lampIntensity*1.8f).toInt().coerceIn(0,180)
+            val beam=Path().apply {
+                moveTo(x,sourceY)
+                lineTo(left+dp(11),top+dp(18))
+                quadTo(x,top-dp(20),right-dp(11),top+dp(18))
+                close()
+            }
+            canvas.save()
+            canvas.clipPath(beam)
+            paint.shader=RadialGradient(x,top+(bottom-top)*.31f,max(w,bottom-top)*.78f,
+                intArrayOf(Color.argb(strength,255,warm,cool),
+                    Color.argb(strength/2,255,warm,cool),
+                    Color.argb(strength/8,255,warm,cool),Color.TRANSPARENT),
+                floatArrayOf(0f,.38f,.70f,1f),Shader.TileMode.CLAMP)
+            canvas.drawRect(left,top,right,bottom,paint)
+            paint.shader=null
+            canvas.restore()
+
+            paint.shader=RadialGradient(x,sourceY-dp(16),dp(160).toFloat(),
+                intArrayOf(Color.argb((strength*.72f).toInt(),255,239,205),
+                    Color.argb((strength*.23f).toInt(),255,221,166),Color.TRANSPARENT),
+                floatArrayOf(0f,.52f,1f),Shader.TileMode.CLAMP)
+            canvas.drawCircle(x,sourceY-dp(16),dp(160).toFloat(),paint)
+            paint.shader=null
+
+            paint.shader=RadialGradient(x,top+(bottom-top)*.38f,max(w,bottom-top)*.82f,
+                intArrayOf(Color.TRANSPARENT,Color.TRANSPARENT,Color.argb(70,28,27,26)),
+                floatArrayOf(0f,.62f,1f),Shader.TileMode.CLAMP)
+            canvas.drawRect(left,top,right,bottom,paint)
+            paint.shader=null
         }
+        canvas.restore()
     }
+
     private fun lighten(c:Int,v:Float)=Color.rgb(
         min(255,(Color.red(c)+(255-Color.red(c))*v).toInt()),
         min(255,(Color.green(c)+(255-Color.green(c))*v).toInt()),
@@ -1052,49 +1340,80 @@ private class TypewriterView(context:Context):View(context) {
     var railColor=Color.rgb(145,153,151)
     var lampOn=false
     var charm=true
+    var capsuleWidth=86
+    var capsuleHeight=36
+    var railThickness=6
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+    init { setLayerType(View.LAYER_TYPE_SOFTWARE,null) }
+
     override fun onDraw(canvas:Canvas) {
         super.onDraw(canvas)
-        val d=resources.displayMetrics.density; val w=width.toFloat(); val h=height.toFloat()
+        val d=resources.displayMetrics.density
+        val w=width.toFloat()
+        val h=height.toFloat()
         val y=h*.70f
-        val x=(w*.5f+(progress.coerceIn(0f,1f)-.5f)*w*.62f).coerceIn(52f*d,w-52f*d)
+        val half=capsuleWidth*d/2f
+        val x=(w*.5f+(progress.coerceIn(0f,1f)-.5f)*w*.72f).coerceIn(half+dp(8),w-half-dp(8))
+        val thickness=railThickness*d
+        val capsuleH=capsuleHeight*d
+        val top=y-capsuleH/2f
+        val bottom=y+capsuleH/2f
         if(lampOn) {
-            paint.shader=RadialGradient(x,y-35f*d,185f*d,
-                intArrayOf(Color.argb(112,255,223,160),Color.argb(34,255,219,147),Color.TRANSPARENT),
-                floatArrayOf(0f,.54f,1f),Shader.TileMode.CLAMP)
-            canvas.drawCircle(x,y-35f*d,185f*d,paint); paint.shader=null
-            paint.color=Color.argb(22,255,234,194)
-            val beam=Path().apply { moveTo(x,y-12f*d); lineTo(x-105f*d,y-128f*d); lineTo(x+105f*d,y-128f*d); close() }
+            paint.shader=RadialGradient(x,y-35f*d,190f*d,
+                intArrayOf(Color.argb(126,255,235,197),Color.argb(48,255,221,164),Color.TRANSPARENT),
+                floatArrayOf(0f,.48f,1f),Shader.TileMode.CLAMP)
+            canvas.drawCircle(x,y-35f*d,190f*d,paint)
+            paint.shader=null
+            paint.color=Color.argb(28,255,241,212)
+            val beam=Path().apply {
+                moveTo(x,y-8f*d); lineTo(x-122f*d,y-132f*d)
+                quadTo(x,y-155f*d,x+122f*d,y-132f*d); close()
+            }
             canvas.drawPath(beam,paint)
         }
-        paint.setShadowLayer(4f*d,0f,3f*d,Color.argb(80,0,0,0))
-        paint.shader=LinearGradient(0f,y-5f*d,0f,y+7f*d,
-            intArrayOf(Color.rgb(37,40,39),railColor,Color.rgb(45,48,46)),null,Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(RectF(0f,y-5f*d,w,y+7f*d),6f*d,6f*d,paint)
-        paint.clearShadowLayer(); paint.shader=null
-        paint.color=Color.rgb(38,42,40)
-        canvas.drawRoundRect(RectF(0f,y-13f*d,8f*d,y+14f*d),3f*d,3f*d,paint)
-        canvas.drawRoundRect(RectF(w-8f*d,y-13f*d,w,y+14f*d),3f*d,3f*d,paint)
-        paint.color=Color.argb(120,255,255,255); canvas.drawLine(8f*d,y-5f*d,w-8f*d,y-5f*d,paint)
-        val r=RectF(x-43f*d,y-18f*d,x+43f*d,y+18f*d)
-        paint.setShadowLayer(7f*d,0f,4f*d,Color.argb(105,0,0,0))
-        paint.color=Color.rgb(29,35,34)
-        canvas.drawRoundRect(RectF(r.left-3f*d,r.top-3f*d,r.right+3f*d,r.bottom+3f*d),21f*d,21f*d,paint)
+        paint.setShadowLayer(5f*d,0f,3f*d,Color.argb(90,0,0,0))
+        paint.shader=LinearGradient(0f,y-thickness,0f,y+thickness,
+            intArrayOf(Color.rgb(31,34,34),lighten(railColor,.24f),railColor,Color.rgb(35,38,38)),
+            null,Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(RectF(0f,y-thickness/2f,w,y+thickness/2f),thickness,thickness,paint)
+        paint.clearShadowLayer()
+        paint.shader=null
+        paint.color=Color.rgb(33,37,37)
+        canvas.drawRoundRect(RectF(0f,y-thickness*1.55f,dp(8).toFloat(),y+thickness*1.55f),dp(3).toFloat(),dp(3).toFloat(),paint)
+        canvas.drawRoundRect(RectF(w-dp(8),y-thickness*1.55f,w,y+thickness*1.55f),dp(3).toFloat(),dp(3).toFloat(),paint)
+        paint.color=Color.argb(100,255,255,255)
+        canvas.drawLine(dp(8).toFloat(),y-thickness*.35f,w-dp(8).toFloat(),y-thickness*.35f,paint)
+
+        val r=RectF(x-half,top,x+half,bottom)
+        paint.setShadowLayer(8f*d,0f,4f*d,Color.argb(112,0,0,0))
+        paint.color=Color.rgb(29,34,34)
+        canvas.drawRoundRect(RectF(r.left-dp(3),r.top-dp(3),r.right+dp(3),r.bottom+dp(3)),
+            capsuleH*.48f,capsuleH*.48f,paint)
         paint.clearShadowLayer()
         paint.shader=LinearGradient(r.left,r.top,r.right,r.bottom,
-            intArrayOf(lighten(capsuleColor,.27f),capsuleColor,darken(capsuleColor,.2f)),null,Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(r,18f*d,18f*d,paint); paint.shader=null
+            intArrayOf(lighten(capsuleColor,.34f),capsuleColor,darken(capsuleColor,.18f)),
+            null,Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(r,capsuleH*.48f,capsuleH*.48f,paint)
+        paint.shader=null
         paint.color=Color.argb(95,255,255,255)
-        canvas.drawRoundRect(RectF(r.left+10f*d,r.top+4f*d,r.right-14f*d,r.top+9f*d),4f*d,4f*d,paint)
-        val leds=intArrayOf(Color.rgb(112,198,124),Color.rgb(229,179,89),Color.rgb(99,123,119))
-        for(i in 0..2) { paint.color=leds[i]; canvas.drawCircle(r.left+(14+i*12)*d,y+1f*d,2.4f*d,paint) }
+        canvas.drawRoundRect(RectF(r.left+dp(12),r.top+dp(5),r.right-dp(17),r.top+dp(10)),
+            dp(4).toFloat(),dp(4).toFloat(),paint)
+        val leds=intArrayOf(Color.rgb(125,208,137),Color.rgb(234,186,103),Color.rgb(95,119,115))
+        val ledGap=dp(12).toFloat()
+        for(i in 0..2) {
+            paint.color=leds[i]
+            canvas.drawCircle(r.left+dp(15)+i*ledGap,y,dp(2).toFloat(),paint)
+        }
         paint.color=Color.rgb(48,50,47)
-        canvas.drawRoundRect(RectF(x-3f*d,y-32f*d,x+3f*d,y-18f*d),2f*d,2f*d,paint)
-        canvas.drawRoundRect(RectF(x-9f*d,y-35f*d,x+9f*d,y-31f*d),2f*d,2f*d,paint)
+        canvas.drawRoundRect(RectF(x-dp(3),top-dp(14),x+dp(3),top),dp(2).toFloat(),dp(2).toFloat(),paint)
+        canvas.drawRoundRect(RectF(x-dp(9),top-dp(18),x+dp(9),top-dp(13)),dp(2).toFloat(),dp(2).toFloat(),paint)
         if(charm) {
-            paint.color=Color.rgb(162,135,96); canvas.drawLine(x+25f*d,y+16f*d,x+31f*d,y+31f*d,paint)
-            paint.color=Color.rgb(178,145,107); canvas.drawCircle(x+32f*d,y+34f*d,5f*d,paint)
-            paint.color=Color.rgb(239,220,180); canvas.drawCircle(x+30f*d,y+32f*d,1.5f*d,paint)
+            paint.color=Color.rgb(162,135,96)
+            canvas.drawLine(r.right-dp(16),bottom-dp(2),r.right-dp(10),bottom+dp(13),paint)
+            paint.color=Color.rgb(178,145,107)
+            canvas.drawCircle(r.right-dp(9),bottom+dp(16),dp(5).toFloat(),paint)
+            paint.color=Color.rgb(239,220,180)
+            canvas.drawCircle(r.right-dp(11),bottom+dp(14),dp(1.5f),paint)
         }
     }
     private fun lighten(c:Int,v:Float)=Color.rgb(
@@ -1102,5 +1421,8 @@ private class TypewriterView(context:Context):View(context) {
         min(255,(Color.green(c)+(255-Color.green(c))*v).toInt()),
         min(255,(Color.blue(c)+(255-Color.blue(c))*v).toInt()))
     private fun darken(c:Int,v:Float)=Color.rgb(
-        max(0,(Color.red(c)*(1f-v)).toInt()),max(0,(Color.green(c)*(1f-v)).toInt()),max(0,(Color.blue(c)*(1f-v)).toInt()))
+        max(0,(Color.red(c)*(1f-v)).toInt()),
+        max(0,(Color.green(c)*(1f-v)).toInt()),
+        max(0,(Color.blue(c)*(1f-v)).toInt()))
+    private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
 }
