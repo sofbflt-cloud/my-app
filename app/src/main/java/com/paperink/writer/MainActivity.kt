@@ -451,6 +451,32 @@ class MainActivity : Activity() {
         this.text=text; textSize=11f; letterSpacing=.12f; typeface=Typeface.DEFAULT_BOLD
         setTextColor(Color.rgb(118,109,91)); setPadding(0,dp(12),0,dp(5))
     }
+    private fun applyInkCharacterStyles(editable:Editable?) {
+        if (editable == null || editable.isEmpty()) return
+        val oldSpans=editable.getSpans(0,editable.length,android.text.style.ForegroundColorSpan::class.java)
+        oldSpans.forEach { editable.removeSpan(it) }
+        val base=darken(overrideInk ?: inkColors[selectedInk],inkDarkness)
+        val red=Color.red(base)
+        val green=Color.green(base)
+        val blue=Color.blue(base)
+        for(index in 0 until editable.length) {
+            val character=editable[index]
+            if(character.isWhitespace() || character=='\u0336') continue
+            val variation=((index*37 + character.code*13)%9)-4
+            val factor=(100+variation)/100f
+            val shade=Color.rgb(
+                (red*factor).toInt().coerceIn(0,255),
+                (green*factor).toInt().coerceIn(0,255),
+                (blue*factor).toInt().coerceIn(0,255)
+            )
+            editable.setSpan(
+                android.text.style.ForegroundColorSpan(shade),
+                index,index+1,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+    }
+
     private fun updateCounter(count:Int) { if (::counter.isInitialized) counter.text="$count  /  3 000" }
     private fun rounded(fill:Int,stroke:Int)=android.graphics.drawable.GradientDrawable().apply {
         cornerRadius=dp(12).toFloat(); setColor(fill); setStroke(dp(1),stroke)
@@ -1296,6 +1322,7 @@ class MainActivity : Activity() {
         val ink = overrideInk ?: inkColors[selectedInk]
         paperView.inkColor = ink
         editor.setTextColor(darken(ink,inkDarkness))
+        applyInkCharacterStyles(editor.text)
         editor.textSize = fontSize.toFloat()
         editor.typeface = Typeface.create("monospace",Typeface.NORMAL)
         editor.setLineSpacing(dp(4).toFloat(),1.06f)
@@ -2136,8 +2163,24 @@ private class TypewriterView(context:Context):View(context) {
     var capsuleWidth=86
     var capsuleHeight=36
     var railThickness=6
+    var hammerAngle=0f
+        private set
+    private var strikeAnimator: android.animation.ValueAnimator? = null
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     init { setLayerType(View.LAYER_TYPE_SOFTWARE,null) }
+
+    fun strike() {
+        strikeAnimator?.cancel()
+        strikeAnimator=android.animation.ValueAnimator.ofFloat(0f,-28f,12f,-4f,0f).apply {
+            duration=112L
+            interpolator=android.view.animation.LinearInterpolator()
+            addUpdateListener { animator ->
+                hammerAngle=animator.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
 
     override fun onDraw(canvas:Canvas) {
         super.onDraw(canvas)
@@ -2208,12 +2251,20 @@ private class TypewriterView(context:Context):View(context) {
             canvas.drawCircle(r.left+dp(15)+i*ledGap,y,dp(2).toFloat(),paint)
         }
 
-        // The little hammer that visually meets the typing baseline.
+        // A metal hammer strikes and returns for each new character.
+        canvas.save()
+        canvas.rotate(hammerAngle,x,top-dp(2).toFloat())
         paint.color=Color.rgb(42,45,44)
-        canvas.drawRoundRect(RectF(x-dp(3),top-dp(14),x+dp(3),top),dp(2).toFloat(),dp(2).toFloat(),paint)
-        canvas.drawRoundRect(RectF(x-dp(9),top-dp(18),x+dp(9),top-dp(13)),dp(2).toFloat(),dp(2).toFloat(),paint)
-        paint.color=Color.argb(70,255,255,255)
-        canvas.drawLine(x-dp(6).toFloat(),top-dp(16),x+dp(6).toFloat(),top-dp(16),paint)
+        canvas.drawRoundRect(RectF(x-dp(2.5f),top-dp(17),x+dp(2.5f),top),dp(2).toFloat(),dp(2).toFloat(),paint)
+        paint.shader=LinearGradient(x-dp(10),top-dp(20),x+dp(10),top-dp(14),
+            intArrayOf(Color.rgb(45,47,47),Color.rgb(184,180,164),Color.rgb(59,61,59)),
+            null,Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(RectF(x-dp(10),top-dp(20),x+dp(10),top-dp(14)),
+            dp(2).toFloat(),dp(2).toFloat(),paint)
+        paint.shader=null
+        paint.color=Color.argb(112,255,255,255)
+        canvas.drawLine(x-dp(6).toFloat(),top-dp(19),x+dp(5).toFloat(),top-dp(19),paint)
+        canvas.restore()
 
         if(charm) {
             paint.color=Color.rgb(155,128,91)
