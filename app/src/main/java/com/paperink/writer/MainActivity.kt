@@ -1865,6 +1865,9 @@ private class PaperView(context:Context):View(context) {
     var lampOn=false
     var lampWarmth=72
     var lampIntensity=62
+    var lampBeamWidth=78
+    var gardenEnabled=false
+    var gardenStyle=0
     var spotlightX=.5f
     var spotlightY=0f
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -1951,6 +1954,71 @@ private class PaperView(context:Context):View(context) {
             paint.shader=null
         }
 
+        if(gardenEnabled) {
+            val vineColor=when(gardenStyle) {
+                1 -> Color.rgb(105,91,116)
+                2 -> Color.rgb(111,132,89)
+                3 -> Color.rgb(125,103,72)
+                else -> Color.rgb(84,112,83)
+            }
+            for(side in 0..1) {
+                val baseX=if(side==0) left+dp(13) else right-dp(13)
+                val sign=if(side==0) 1f else -1f
+                val vine=Path().apply {
+                    moveTo(baseX,top+dp(110))
+                    cubicTo(
+                        baseX+sign*dp(13),top+dp(180),
+                        baseX-sign*dp(9),top+dp(260),
+                        baseX+sign*dp(5),top+dp(340)
+                    )
+                    cubicTo(
+                        baseX+sign*dp(15),top+dp(420),
+                        baseX-sign*dp(7),top+dp(510),
+                        baseX+sign*dp(4),bottom-dp(110)
+                    )
+                }
+                paint.color=Color.argb(118,Color.red(vineColor),Color.green(vineColor),Color.blue(vineColor))
+                paint.style=Paint.Style.STROKE
+                paint.strokeWidth=dp(1.7f).toFloat()
+                canvas.drawPath(vine,paint)
+                paint.style=Paint.Style.FILL
+
+                for(i in 0..7) {
+                    val y=top+dp(142+i*53)
+                    val x=baseX+sign*dp(if(i%2==0) 8 else -2)
+                    val leafColor=when(gardenStyle) {
+                        1 -> Color.rgb(113,126,105)
+                        2 -> Color.rgb(106,137,91)
+                        3 -> if(i%2==0) Color.rgb(121,139,97) else Color.rgb(145,118,81)
+                        else -> Color.rgb(104,137,97)
+                    }
+                    paint.color=Color.argb(194,Color.red(leafColor),Color.green(leafColor),Color.blue(leafColor))
+                    canvas.save()
+                    canvas.rotate(if(i%2==0) sign*34f else -sign*34f,x,y)
+                    canvas.drawOval(RectF(x-dp(3),y-dp(10),x+dp(3),y+dp(10)),paint)
+                    canvas.restore()
+
+                    if(i%3==1) {
+                        val petal=when(gardenStyle) {
+                            1 -> Color.rgb(153,125,171)
+                            2 -> Color.rgb(249,245,225)
+                            3 -> if(i%2==0) Color.rgb(207,154,111) else Color.rgb(160,137,177)
+                            else -> Color.rgb(190,177,139)
+                        }
+                        for(p in 0..4) {
+                            val angle=p*Math.PI*2.0/5.0
+                            val fx=x+(kotlin.math.cos(angle)*dp(5)).toFloat()
+                            val fy=y+(kotlin.math.sin(angle)*dp(5)).toFloat()
+                            paint.color=petal
+                            canvas.drawCircle(fx,fy,dp(2.8f),paint)
+                        }
+                        paint.color=Color.rgb(214,177,92)
+                        canvas.drawCircle(x,y,dp(2.1f),paint)
+                    }
+                }
+            }
+        }
+
         if(ruled) {
             paint.color=Color.argb(30,Color.red(accentColor),Color.green(accentColor),Color.blue(accentColor))
             paint.strokeWidth=dp(1).toFloat()
@@ -1981,10 +2049,11 @@ private class PaperView(context:Context):View(context) {
             val green=(218+warmth*26).toInt().coerceIn(0,255)
             val blue=(160+warmth*58).toInt().coerceIn(0,255)
             val strength=(94+lampIntensity*1.25f).toInt().coerceIn(70,220)
+            val spread=(right-left)*(lampBeamWidth/100f)*.5f
             val beam=Path().apply {
                 moveTo(x,sourceY)
-                lineTo(left+dp(10),top+dp(9))
-                quadTo(x,top-dp(12),right-dp(10),top+dp(9))
+                lineTo((x-spread).coerceIn(left+dp(10),right-dp(10)),top+dp(9))
+                quadTo(x,top-dp(12),(x+spread).coerceIn(left+dp(10),right-dp(10)),top+dp(9))
                 close()
             }
             canvas.save()
