@@ -1640,6 +1640,82 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun drawShareMachine(canvas:Canvas,pageWidth:Int,baseline:Float,caretX:Float) {
+        val d=pageWidth/1080f
+        val left=42f*d
+        val right=pageWidth-42f*d
+        val y=baseline.coerceIn(220f*d,1320f*d)
+        val x=caretX.coerceIn(138f*d,pageWidth-138f*d)
+        val rail=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader=LinearGradient(0f,y-4f*d,0f,y+4f*d,
+                intArrayOf(Color.rgb(26,28,29),railColors[selectedRail],Color.rgb(42,45,45)),
+                null,Shader.TileMode.CLAMP)
+        }
+        canvas.drawRoundRect(RectF(left,y-3.6f*d,right,y+3.6f*d),4f*d,4f*d,rail)
+        rail.shader=null
+        rail.color=Color.rgb(25,27,28)
+        canvas.drawRoundRect(RectF(left,y-9f*d,left+10f*d,y+9f*d),3f*d,3f*d,rail)
+        canvas.drawRoundRect(RectF(right-10f*d,y-9f*d,right,y+9f*d),3f*d,3f*d,rail)
+
+        val capsuleWidth=92f*d
+        val capsuleHeight=34f*d
+        val bounds=RectF(
+            x-capsuleWidth/2,y-capsuleHeight/2,
+            x+capsuleWidth/2,y+capsuleHeight/2
+        )
+        val body=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader=LinearGradient(bounds.left,bounds.top,bounds.right,bounds.bottom,
+                intArrayOf(
+                    lightenPaper(capsuleColors[selectedCapsule],.3f),
+                    capsuleColors[selectedCapsule],
+                    darken(capsuleColors[selectedCapsule],.84f)
+                ),null,Shader.TileMode.CLAMP)
+            setShadowLayer(7f*d,0f,3f*d,Color.argb(115,0,0,0))
+        }
+        canvas.drawRoundRect(bounds,capsuleHeight*.48f,capsuleHeight*.48f,body)
+        body.clearShadowLayer()
+        body.shader=null
+        body.color=Color.argb(115,255,255,255)
+        canvas.drawRoundRect(
+            RectF(bounds.left+12f*d,bounds.top+5f*d,bounds.right-13f*d,bounds.top+9f*d),
+            3f*d,3f*d,body
+        )
+
+        body.color=Color.rgb(39,42,41)
+        canvas.drawRoundRect(
+            RectF(x-2.2f*d,bounds.top-15f*d,x+2.2f*d,bounds.top+1f*d),
+            2f*d,2f*d,body
+        )
+        body.shader=LinearGradient(x-9f*d,bounds.top-19f*d,x+9f*d,bounds.top-14f*d,
+            intArrayOf(Color.rgb(46,49,48),Color.rgb(190,185,170),Color.rgb(57,59,57)),
+            null,Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(
+            RectF(x-9f*d,bounds.top-19f*d,x+9f*d,bounds.top-14f*d),
+            2f*d,2f*d,body
+        )
+        body.shader=null
+        body.color=Color.rgb(121,183,130)
+        canvas.drawCircle(bounds.left+15f*d,y,2f*d,body)
+        body.color=Color.rgb(224,175,96)
+        canvas.drawCircle(bounds.left+27f*d,y,2f*d,body)
+        body.color=Color.rgb(116,124,115)
+        canvas.drawCircle(bounds.left+39f*d,y,2f*d,body)
+
+        fun drawCharm(anchor:Float,glyph:String,drop:Float) {
+            body.color=Color.rgb(155,128,91)
+            body.style=Paint.Style.STROKE
+            body.strokeWidth=1f*d
+            canvas.drawLine(anchor,y+capsuleHeight/2-2f*d,anchor,y+drop-5f*d,body)
+            body.style=Paint.Style.FILL
+            body.color=Color.rgb(242,235,215)
+            body.textSize=16f*d
+            body.typeface=Typeface.create("serif",Typeface.BOLD)
+            canvas.drawText(glyph,anchor-7f*d,y+drop+5f*d,body)
+        }
+        if(showCharm) drawCharm(bounds.right-10f*d,charmGlyphs[selectedCharm],18f*d)
+        if(showSecondCharm) drawCharm(bounds.left+10f*d,charmGlyphs[selectedCharm2],27f*d)
+    }
+
     private fun sharePageImage() {
         val content=editor.text?.toString().orEmpty()
         if(content.isBlank()) {
@@ -1667,6 +1743,11 @@ class MainActivity : Activity() {
             val printableHeight=pageHeight-topMargin-margin-footer
             val pageCount=max(1,(layout.height+printableHeight-1)/printableHeight)
             val note=activeNote()
+            val caretOffset=editor.selectionStart.coerceIn(0,content.length)
+            val caretLine=layout.getLineForOffset(caretOffset)
+            val caretPage=(layout.getLineTop(caretLine)/printableHeight).coerceIn(0,pageCount-1)
+            val caretX=margin+layout.getPrimaryHorizontal(caretOffset)
+            val caretY=topMargin+layout.getLineBaseline(caretLine)-caretPage*printableHeight
             val title=note?.let { noteTitle(it) } ?: "Untitled letter"
             val directory=File(cacheDir,"shared-pages").apply { mkdirs() }
             val uris=ArrayList<Uri>()
@@ -1766,9 +1847,20 @@ class MainActivity : Activity() {
                     canvas.drawText(SimpleDateFormat("MMMM d, yyyy",Locale.getDefault()).format(Date(now())),
                         margin.toFloat(),101f,pagePaint)
                     if(photo!=null) {
-                        val stamp=RectF(pageWidth-margin-160f,topMargin-15f,(pageWidth-margin).toFloat(),topMargin+155f)
+                        val stampWidth=160f
+                        val stampHeight=180f
+                        val centerX=((note?.stampX ?: .72f)*pageWidth)
+                            .coerceIn(margin+stampWidth/2,pageWidth-margin-stampWidth/2)
+                        val centerY=((note?.stampY ?: .43f)*pageHeight)
+                            .coerceIn(topMargin+stampHeight/2,pageHeight-margin-footer-stampHeight/2)
+                        val stamp=RectF(
+                            centerX-stampWidth/2,centerY-stampHeight/2,
+                            centerX+stampWidth/2,centerY+stampHeight/2
+                        )
                         pagePaint.color=Color.rgb(247,244,235)
+                        pagePaint.setShadowLayer(8f,0f,3f,Color.argb(72,0,0,0))
                         canvas.drawRoundRect(stamp,9f,9f,pagePaint)
+                        pagePaint.clearShadowLayer()
                         val inset=RectF(stamp.left+7,stamp.top+7,stamp.right-7,stamp.bottom-7)
                         val save=canvas.save()
                         val stampClip=Path().apply { addRoundRect(inset,4f,4f,Path.Direction.CW) }
@@ -1791,6 +1883,7 @@ class MainActivity : Activity() {
                 canvas.translate(margin.toFloat(),(topMargin-pageIndex*printableHeight).toFloat())
                 layout.draw(canvas)
                 canvas.restore()
+                if(pageIndex==caretPage) drawShareMachine(canvas,pageWidth,caretY,caretX)
 
                 pagePaint.shader=LinearGradient(margin.toFloat(),0f,(pageWidth-margin).toFloat(),0f,
                     Color.TRANSPARENT,Color.argb(35,Color.red(papers[selectedPaper].accent),
