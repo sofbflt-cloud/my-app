@@ -3123,11 +3123,19 @@ private class IconToolButton(
 
 private class CaretEditText(
     context: Context,
-    private val onCaretChanged: () -> Unit
+    onCaretChanged: () -> Unit
 ): EditText(context) {
+    // EditText can dispatch onSelectionChanged from its superclass constructor.
+    // Keep the callback nullable until this subclass has finished initializing.
+    private var caretChangeListener: (() -> Unit)? = null
+
+    init {
+        caretChangeListener = onCaretChanged
+    }
+
     override fun onSelectionChanged(selStart: Int, selEnd: Int) {
         super.onSelectionChanged(selStart, selEnd)
-        onCaretChanged()
+        caretChangeListener?.invoke()
     }
 }
 
