@@ -324,7 +324,8 @@ class MainActivity : Activity() {
         }
         addTool("sound","Sound and touch") { showSoundStudio() }
         addTool("emoji","Emoji keyboard") { showEmojiPicker() }
-        barScroll.addView(bar,HorizontalScrollView.LayoutParams(-2,dp(50)))
+        bar.layoutParams = ViewGroup.LayoutParams(-2,dp(50))
+        barScroll.addView(bar)
         root.addView(barScroll,LinearLayout.LayoutParams(-1,dp(56)))
 
         editor.addTextChangedListener(object: TextWatcher {
@@ -1031,20 +1032,12 @@ class MainActivity : Activity() {
         surface.addView(header,LinearLayout.LayoutParams(-1,dp(57)))
         surface.addView(body,LinearLayout.LayoutParams(-1,0,1f))
         dialog.setContentView(surface)
-        dialog.setOnShowListener {
-            dialog.window?.apply {
-                setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-                setDimAmount(.42f)
-                addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-                setLayout(-1,(resources.displayMetrics.heightPixels*heightFraction).toInt())
-                setGravity(Gravity.BOTTOM)
-            }
-        }
         dialog.show()
         dialog.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             setDimAmount(.42f)
-            setLayout(-1,(resources.displayMetrics.heightPixels*heightFraction).toInt())
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setLayout(-1,(this@MainActivity.resources.displayMetrics.heightPixels*heightFraction).toInt())
             setGravity(Gravity.BOTTOM)
         }
         return dialog
@@ -1433,7 +1426,7 @@ private class IconToolButton(
                 }
                 canvas.drawPath(p,paint)
             }
-            "page" -> {
+            "legacyPage" -> {
                 val r=RectF(cx-a*.78f,cy-a,cx+a*.65f,cy+a)
                 canvas.drawRoundRect(r,2f*u,2f*u,paint)
                 val p=Path().apply {
