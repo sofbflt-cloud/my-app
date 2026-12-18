@@ -137,7 +137,7 @@ class MainActivity : Activity() {
         }
         header.addView(pill("▣  Box") { showBox() }, LinearLayout.LayoutParams(dp(84),dp(38)))
         val center = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-        center.addView(label("P L A T E N   /   P A P E R  &  I N K",11f,Color.rgb(74,72,63),true))
+        center.addView(label("P A P E R   /   I N K",11f,Color.rgb(74,72,63),true))
         statusText = label("A little room for wonder.",10f,Color.rgb(130,123,108))
         center.addView(statusText)
         header.addView(center,LinearLayout.LayoutParams(0,dp(44),1f))
