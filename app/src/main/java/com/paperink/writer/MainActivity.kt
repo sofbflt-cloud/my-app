@@ -56,7 +56,8 @@ private data class NoteRecord(
     var divider: String = "Inbox", var deletedAt: Long = 0L,
     var photoStampUri: String? = null,
     var stampX: Float = .72f,
-    var stampY: Float = .43f
+    var stampY: Float = .43f,
+    var flowerBookmark: Int = -1
 )
 
 class MainActivity : Activity() {
@@ -94,6 +95,8 @@ class MainActivity : Activity() {
         "Star","Rose","Crescent","Postmark","Leaf","Flower","Quill","Globe","Compass"
     )
     private val paperMarkGlyphs = listOf("✳","❀","☾","✉","❧","✿","✒","◎","⌖")
+    private val flowerBookmarkNames = listOf("Rose","Violet","Daisy","Lavender","Poppy","Sage")
+    private val flowerBookmarkGlyphs = listOf("✿","✾","❀","❁","✽","❧")
     private val railNames = listOf("Polished steel","Dark graphite","Warm brass")
     private val railColors = intArrayOf(Color.rgb(145,153,151),Color.rgb(54,57,55),Color.rgb(166,135,87))
     private val inkNames = listOf("Fresh","Seasoned","Worn","Clean")
@@ -143,6 +146,7 @@ class MainActivity : Activity() {
     private var pendingDeleteStart = 0
     private var correctionCrossOut = false
     private var currentDividerFilter = ""
+    private var currentFlowerFilter = -1
     private var pdfSizeIndex = 0
     private var overrideInk: Int? = null
     private var gardenEnabled = false
@@ -742,7 +746,8 @@ class MainActivity : Activity() {
                     o.optString("divider","Inbox"),o.optLong("deletedAt",0L),
                     o.optString("photoStampUri","").takeIf { it.isNotBlank() },
                     o.optDouble("stampX",.72).toFloat().coerceIn(.08f,.92f),
-                    o.optDouble("stampY",.43).toFloat().coerceIn(.12f,.86f)
+                    o.optDouble("stampY",.43).toFloat().coerceIn(.12f,.86f),
+                    o.optInt("flowerBookmark",-1).coerceIn(-1,flowerBookmarkNames.lastIndex)
                 ))
             }
             val d=JSONArray(prefs.getString("dividers_json","[]") ?: "[]")
@@ -758,6 +763,7 @@ class MainActivity : Activity() {
             put("updatedAt",n.updatedAt); put("divider",n.divider); put("deletedAt",n.deletedAt)
             put("photoStampUri",n.photoStampUri ?: "")
             put("stampX",n.stampX.toDouble()); put("stampY",n.stampY.toDouble())
+            put("flowerBookmark",n.flowerBookmark)
         }) }
         prefs.edit().putString("notes_json",a.toString())
             .putString("dividers_json",JSONArray(dividers).toString()).apply()
@@ -883,12 +889,20 @@ class MainActivity : Activity() {
 
         fun renderTabs() {
             tabs.removeAllViews()
-            val allFilters = listOf("All") + dividers
+            val allFilters = listOf("All") + dividers + flowerBookmarkNames.map { "Flower: $it" }
             allFilters.forEach { name ->
-                val selected = if(name == "All") currentDividerFilter.isEmpty()
-                    else currentDividerFilter == name
+                val flowerIndex=if(name.startsWith("Flower: ")) flowerBookmarkNames.indexOf(name.removePrefix("Flower: ")) else -1
+                val selected = when {
+                    name=="All" -> currentDividerFilter.isEmpty() && currentFlowerFilter<0
+                    flowerIndex>=0 -> currentFlowerFilter==flowerIndex
+                    else -> currentDividerFilter==name && currentFlowerFilter<0
+                }
                 val tab = TextView(this).apply {
-                    text = if(name=="All") "All" else "✿  $name"
+                    text = when {
+                        name=="All" -> "All"
+                        flowerIndex>=0 -> flowerBookmarkGlyphs[flowerIndex]+"  "+flowerBookmarkNames[flowerIndex]
+                        else -> "✿  $name"
+                    }
                     textSize = 11f
                     gravity = Gravity.CENTER
                     setPadding(dp(13),0,dp(13),0)
@@ -899,7 +913,20 @@ class MainActivity : Activity() {
                         setStroke(dp(1),if(selected) Color.rgb(91,101,88) else Color.rgb(225,220,209))
                     }
                     setOnClickListener {
-                        currentDividerFilter = if(name == "All") "" else name
+                        when {
+                            name=="All" -> {
+                                currentDividerFilter=""
+                                currentFlowerFilter=-1
+                            }
+                            flowerIndex>=0 -> {
+                                currentDividerFilter=""
+                                currentFlowerFilter=flowerIndex
+                            }
+                            else -> {
+                                currentDividerFilter=name
+                                currentFlowerFilter=-1
+                            }
+                        }
                         renderTabs()
                         redrawList?.invoke()
                     }
@@ -914,7 +941,8 @@ class MainActivity : Activity() {
             val filtered = notes.filter {
                 it.deletedAt == 0L &&
                     (it.text.contains(query,true) || it.divider.contains(query,true)) &&
-                    (currentDividerFilter.isEmpty() || it.divider == currentDividerFilter)
+                    (currentDividerFilter.isEmpty() || it.divider == currentDividerFilter) &&
+                    (currentFlowerFilter<0 || it.flowerBookmark==currentFlowerFilter)
             }.sortedByDescending { it.updatedAt }
             if (filtered.isEmpty()) {
                 list.addView(TextView(this).apply {
@@ -962,8 +990,9 @@ class MainActivity : Activity() {
                         maxLines = 1
                     }
                     val detail = TextView(this).apply {
+                        val flower=if(note.flowerBookmark>=0) "  •  "+flowerBookmarkGlyphs[note.flowerBookmark] else ""
                         text = SimpleDateFormat("MMM d  ·  HH:mm",Locale.getDefault()).format(Date(note.updatedAt)) +
-                            "     •     " + note.divider + "     •     " + note.text.length + " chars"
+                            "     •     " + note.divider + "     •     " + note.text.length + " chars" + flower
                         textSize = 9f
                         setTextColor(Color.rgb(155,146,130))
                     }
@@ -1042,7 +1071,7 @@ class MainActivity : Activity() {
     }
 
     private fun showNoteActions() {
-        val items=arrayOf("Rename / title","File in a divider","Export as TXT","Export as PDF","Move to Recently Deleted")
+        val items=arrayOf("Rename / title","File in a divider","Flower bookmark","Export as TXT","Export as PDF","Move to Recently Deleted")
         AlertDialog.Builder(this).setTitle("Letter actions").setItems(items) { _,i ->
             when(i) {
                 0 -> prompt("Letter title") { title ->
@@ -1051,11 +1080,12 @@ class MainActivity : Activity() {
                     editor.setText(lines.joinToString("\n")); editor.setSelection(editor.text.length)
                 }
                 1 -> fileCurrentNote()
-                2 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                2 -> showFlowerBookmarkPicker()
+                3 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE); type="text/plain"; putExtra(Intent.EXTRA_TITLE,"letter.txt")
                 },reqTextOut)
-                3 -> choosePdfSize()
-                4 -> { activeNote()?.deletedAt=now(); persistNotes(); createNote(); toast("Moved to Recently Deleted") }
+                4 -> choosePdfSize()
+                5 -> { activeNote()?.deletedAt=now(); persistNotes(); createNote(); toast("Moved to Recently Deleted") }
             }
         }.setNegativeButton("Cancel",null).show()
     }
@@ -2032,6 +2062,22 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showFlowerBookmarkPicker() {
+        val choices=arrayOf("No flower") + flowerBookmarkNames.mapIndexed { index,name ->
+            flowerBookmarkGlyphs[index]+"  "+name
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Flower bookmark")
+            .setSingleChoiceItems(choices,(activeNote()?.flowerBookmark ?: -1)+1) { dialog,which ->
+                activeNote()?.flowerBookmark=which-1
+                persistNotes()
+                dialog.dismiss()
+                toast(if(which==0) "Flower bookmark removed" else "Flower bookmark saved")
+            }
+            .setNegativeButton("Done",null)
+            .show()
+    }
+
     private fun showBackupMenu() {
         val items=arrayOf("Export full backup (JSON)","Restore from backup (JSON)","Export this letter as TXT","Print-ready PDF")
         AlertDialog.Builder(this).setTitle("Backup & export").setItems(items) { _,i ->
@@ -2083,6 +2129,7 @@ class MainActivity : Activity() {
                             put("updatedAt",n.updatedAt); put("divider",n.divider); put("deletedAt",n.deletedAt)
                             put("photoStampUri",n.photoStampUri ?: "")
                             put("stampX",n.stampX.toDouble()); put("stampY",n.stampY.toDouble())
+                            put("flowerBookmark",n.flowerBookmark)
                         }) }
                         put("notes",a)
                     }
@@ -2099,7 +2146,8 @@ class MainActivity : Activity() {
                             n.optString("divider","Inbox"),n.optLong("deletedAt",0L),
                             n.optString("photoStampUri","").takeIf { it.isNotBlank() },
                             n.optDouble("stampX",.72).toFloat().coerceIn(.08f,.92f),
-                            n.optDouble("stampY",.43).toFloat().coerceIn(.12f,.86f)
+                            n.optDouble("stampY",.43).toFloat().coerceIn(.12f,.86f),
+                            n.optInt("flowerBookmark",-1).coerceIn(-1,flowerBookmarkNames.lastIndex)
                         ))
                     }
                     val existing=notes.map { it.id }.toSet()
