@@ -396,9 +396,7 @@ class MainActivity : Activity() {
             override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {
                 if(!restoringText) {
                     if(pendingDeletedText.isNotEmpty() && before>0 && count==0) {
-                        val marked=pendingDeletedText.map { ch ->
-                            if(ch.isWhitespace()) ch.toString() else ch.toString()+"\u0336"
-                        }.joinToString("")
+                        val marked=strikeThroughGraphemes(pendingDeletedText)
                         val insertionPoint=pendingDeleteStart
                         pendingDeletedText=""
                         restoringText=true
@@ -551,6 +549,27 @@ class MainActivity : Activity() {
             total.coerceAtLeast(1)
         } catch (_:Exception) {
             safeEnd-safeStart
+        }
+    }
+
+    private fun strikeThroughGraphemes(value:String):String {
+        if(value.isEmpty()) return value
+        return try {
+            val iterator=android.icu.text.BreakIterator.getCharacterInstance(Locale.getDefault())
+            iterator.setText(value)
+            val result=StringBuilder(value.length+value.length/2)
+            var start=iterator.first()
+            var end=iterator.next()
+            while(end!=android.icu.text.BreakIterator.DONE) {
+                val cluster=value.substring(start,end)
+                result.append(cluster)
+                if(cluster.any { !it.isWhitespace() }) result.append('\u0336')
+                start=end
+                end=iterator.next()
+            }
+            result.toString()
+        } catch (_:Exception) {
+            value.map { ch -> if(ch.isWhitespace()) ch.toString() else ch.toString()+"\u0336" }.joinToString("")
         }
     }
 
@@ -1139,12 +1158,18 @@ class MainActivity : Activity() {
 
     private fun showDividers() {
         AlertDialog.Builder(this).setTitle("File dividers").setItems(dividers.toTypedArray()) { _,i ->
-            currentDividerFilter=dividers[i]; showBox()
+            currentDividerFilter=dividers[i]
+            currentFlowerFilter=-1
+            showBox()
         }.setPositiveButton("Create divider") { _,_ ->
             prompt("Divider name") { name ->
                 if(name.isNotBlank() && !dividers.contains(name)) { dividers.add(name); persistNotes(); toast("Divider created") }
             }
-        }.setNeutralButton("All notes") { _,_ -> currentDividerFilter=""; showBox() }
+        }.setNeutralButton("All notes") { _,_ ->
+            currentDividerFilter=""
+            currentFlowerFilter=-1
+            showBox()
+        }
             .setNegativeButton("Done",null).show()
     }
     private fun fileCurrentNote() {
@@ -2479,7 +2504,9 @@ class MainActivity : Activity() {
                         put("dividers",JSONArray(dividers))
                         val savedSettings=JSONObject()
                         prefs.all.forEach { (key,value) ->
-                            if(key!="notes_json" && key!="dividers_json" && value!=null) savedSettings.put(key,value)
+                            if(key!="notes_json" && key!="dividers_json" &&
+                                key!="notes_recovery_file" && key!="notes_recovery_available" &&
+                                key!="dividers_recovery_file" && value!=null) savedSettings.put(key,value)
                         }
                         put("settings",savedSettings)
                         val a=JSONArray()
@@ -2520,6 +2547,8 @@ class MainActivity : Activity() {
                         val keys=savedSettings.keys()
                         while(keys.hasNext()) {
                             val key=keys.next()
+                            if(key=="notes_recovery_file" || key=="notes_recovery_available" ||
+                                key=="dividers_recovery_file") continue
                             when(val value=savedSettings.get(key)) {
                                 is Boolean -> edit.putBoolean(key,value)
                                 is Number -> edit.putInt(key,value.toInt())
