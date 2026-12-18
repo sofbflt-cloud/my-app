@@ -174,6 +174,7 @@ class MainActivity : Activity() {
     private val reqTextOut = 8103
     private val reqPdfOut = 8104
     private val reqPhotoStamp = 8105
+    private val reqRecoveryOut = 8106
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -182,6 +183,9 @@ class MainActivity : Activity() {
         loadAll()
         loadSettings()
         buildScreen()
+        if(File(filesDir,"paper-ink-notes-recovery.json").exists()) {
+            toast("Some note data was preserved for recovery. Open Studio → Backup & restore.")
+        }
         val latest = notes.filter { it.deletedAt == 0L }.maxByOrNull { it.updatedAt }
         if (latest == null) createNote() else openNote(latest)
         soundEngine = try { TypewriterSoundEngine(this) } catch (_: Exception) { null }
@@ -767,26 +771,58 @@ class MainActivity : Activity() {
 
     private fun loadAll() {
         notes.clear()
+        val notesRaw=prefs.getString("notes_json","[]") ?: "[]"
         try {
-            val a=JSONArray(prefs.getString("notes_json","[]") ?: "[]")
+            val a=JSONArray(notesRaw)
+            var skipped=0
             for(i in 0 until a.length()) {
-                val o=a.optJSONObject(i) ?: continue
-                notes.add(NoteRecord(
-                    o.optLong("id",now()+i),o.optString("text",""),
-                    o.optLong("createdAt",now()),o.optLong("updatedAt",now()),
-                    o.optString("divider","Inbox"),o.optLong("deletedAt",0L),
-                    o.optString("photoStampUri","").takeIf { it.isNotBlank() },
-                    o.optDouble("stampX",.72).toFloat().coerceIn(.08f,.92f),
-                    o.optDouble("stampY",.43).toFloat().coerceIn(.12f,.86f),
-                    o.optInt("flowerBookmark",-1).coerceIn(-1,flowerBookmarkNames.lastIndex)
-                ))
+                val o=a.optJSONObject(i)
+                if(o==null) {
+                    skipped++
+                    continue
+                }
+                try {
+                    notes.add(NoteRecord(
+                        o.optLong("id",now()+i),o.optString("text",""),
+                        o.optLong("createdAt",now()),o.optLong("updatedAt",now()),
+                        o.optString("divider","Inbox"),o.optLong("deletedAt",0L),
+                        o.optString("photoStampUri","").takeIf { it.isNotBlank() },
+                        o.optDouble("stampX",.72).toFloat().coerceIn(.08f,.92f),
+                        o.optDouble("stampY",.43).toFloat().coerceIn(.12f,.86f),
+                        o.optInt("flowerBookmark",-1).coerceIn(-1,flowerBookmarkNames.lastIndex)
+                    ))
+                } catch (_:Exception) {
+                    skipped++
+                }
             }
-            val d=JSONArray(prefs.getString("dividers_json","[]") ?: "[]")
+            if(skipped>0) preserveRecoveryCopy(notesRaw)
+        } catch (_:Exception) {
+            // Keep the original bytes before any new note can be saved over them.
+            preserveRecoveryCopy(notesRaw)
+        }
+
+        val dividersRaw=prefs.getString("dividers_json","[]") ?: "[]"
+        try {
+            val d=JSONArray(dividersRaw)
             for(i in 0 until d.length()) {
-                val n=d.optString(i); if(n.isNotBlank() && !dividers.contains(n)) dividers.add(n)
+                val name=d.optString(i)
+                if(name.isNotBlank() && !dividers.contains(name)) dividers.add(name)
             }
-        } catch (_:Exception) { }
+        } catch (_:Exception) {
+            runCatching {
+                File(filesDir,"paper-ink-dividers-recovery.json").writeText(dividersRaw)
+            }
+        }
     }
+
+    private fun preserveRecoveryCopy(raw:String) {
+        runCatching {
+            val file=File(filesDir,"paper-ink-notes-recovery.json")
+            if(!file.exists() || file.length()==0L) file.writeText(raw)
+            prefs.edit().putBoolean("notes_recovery_available",true).apply()
+        }
+    }
+
     private fun persistNotes() {
         val a=JSONArray()
         notes.forEach { n -> a.put(JSONObject().apply {
@@ -2263,19 +2299,38 @@ class MainActivity : Activity() {
     }
 
     private fun showBackupMenu() {
-        val items=arrayOf("Export full backup (JSON)","Restore from backup (JSON)","Export this letter as TXT","Print-ready PDF")
-        AlertDialog.Builder(this).setTitle("Backup & export").setItems(items) { _,i ->
+        val recoveryFile=File(filesDir,"paper-ink-notes-recovery.json")
+        val items=mutableListOf(
+            "Export full backup (JSON)",
+            "Restore from backup (JSON)",
+            "Export this letter as TXT",
+            "Print-ready PDF"
+        )
+        if(recoveryFile.exists()) items.add("Export preserved recovery data")
+        AlertDialog.Builder(this).setTitle("Backup & export").setItems(items.toTypedArray()) { _,i ->
             when(i) {
                 0 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE); type="application/json"; putExtra(Intent.EXTRA_TITLE,"paper-ink-backup.json")
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type="application/json"
+                    putExtra(Intent.EXTRA_TITLE,"paper-ink-backup.json")
                 },reqBackupOut)
                 1 -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE); type="application/json"
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type="application/json"
                 },reqBackupIn)
                 2 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE); type="text/plain"; putExtra(Intent.EXTRA_TITLE,"letter.txt")
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type="text/plain"
+                    putExtra(Intent.EXTRA_TITLE,"letter.txt")
                 },reqTextOut)
                 3 -> choosePdfSize()
+                4 -> if(recoveryFile.exists()) {
+                    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type="application/json"
+                        putExtra(Intent.EXTRA_TITLE,"paper-ink-recovery.json")
+                    },reqRecoveryOut)
+                }
             }
         }.setNegativeButton("Cancel",null).show()
     }
@@ -2361,6 +2416,17 @@ class MainActivity : Activity() {
                     it.write(editor.text.toString().toByteArray(Charsets.UTF_8)); toast("Letter exported")
                 }
                 reqPdfOut -> exportPdf(uri)
+                reqRecoveryOut -> {
+                    val recovery=File(filesDir,"paper-ink-notes-recovery.json")
+                    if(!recovery.exists()) {
+                        toast("No recovery copy is available.")
+                    } else {
+                        contentResolver.openOutputStream(uri)?.use { output ->
+                            recovery.inputStream().use { input -> input.copyTo(output) }
+                        }
+                        toast("Recovery data exported. Keep this file safe.")
+                    }
+                }
             }
         } catch(e:Exception) { toast("Export or restore failed: "+(e.message ?: "unknown error")) }
     }
