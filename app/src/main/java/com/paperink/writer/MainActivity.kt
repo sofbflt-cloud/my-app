@@ -902,7 +902,7 @@ class MainActivity : Activity() {
     private fun darken(c:Int,v:Int)=Color.rgb((Color.red(c)*v/100f).toInt(),(Color.green(c)*v/100f).toInt(),(Color.blue(c)*v/100f).toInt())
 
     private fun applyRailTranslation() {
-        if (!::stage.isInitialized || !::railView.isInitialized) return
+        if (!::stage.isInitialized || !::railView.isInitialized || stage.height<=0) return
         val density=resources.displayMetrics.density
         val minOffset=-(max(0,stage.height-dp(112))/density)
         railOffsetY=railOffsetY.coerceIn(minOffset,0f)
@@ -1217,7 +1217,7 @@ private class PaperView(context:Context):View(context) {
         canvas.drawColor(Color.rgb(37,38,41))
         val left=dp(8).toFloat()
         val right=w-dp(8).toFloat()
-        val top=dp(18).toFloat()
+        val top=dp(46).toFloat()
         val bottom=h-dp(3).toFloat()
         val radius=dp(if(curved) cornerRadiusDp else 18).toFloat()
         val page=Path().apply {
