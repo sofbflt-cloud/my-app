@@ -66,7 +66,7 @@ private data class NoteRecord(
 
 class MainActivity : Activity() {
     private val papers = listOf(
-        PaperStyle("Ivory", Color.rgb(250,248,240), Color.rgb(52,51,47), Color.rgb(128,143,123)),
+        PaperStyle("Ivory", Color.rgb(247,244,236), Color.rgb(73,69,61), Color.rgb(128,143,123)),
         PaperStyle("Sky", Color.rgb(237,245,248), Color.rgb(48,58,62), Color.rgb(95,143,166)),
         PaperStyle("Sage", Color.rgb(239,242,232), Color.rgb(54,62,49), Color.rgb(123,143,109)),
         PaperStyle("Linen", Color.rgb(244,236,222), Color.rgb(63,53,43), Color.rgb(157,126,91)),
@@ -327,7 +327,7 @@ class MainActivity : Activity() {
                     }
                     saveActive(s?.toString().orEmpty())
                     updateCounter(s?.length ?: 0)
-                    paperView.setWritingActive(!s.isNullOrEmpty())
+                    // Page flex is triggered after the typewriter carriage follows the caret.
                     val layout=editor.layout
                     val selection=editor.selectionStart.coerceAtLeast(0)
                     if(railFollowsCaret && layout!=null && selection<=(s?.length ?: 0)) {
@@ -338,7 +338,10 @@ class MainActivity : Activity() {
                     paperView.spotlightX=railView.progress
                     paperView.invalidate()
                     railView.invalidate()
-                    stage.post { positionMachineAndEditor() }
+                    stage.post {
+                        positionMachineAndEditor()
+                        if(count>0 || before>0) paperView.pulseWriting()
+                    }
                     if(count>0) applyInkCharacterStyles(editor.text,start,start+count)
                     if(count>0) {
                         railView.strike(countInsertedGraphemes(s,start,count))
@@ -836,7 +839,7 @@ class MainActivity : Activity() {
         railView.progress=.5f; railView.invalidate()
         stage.post {
             applyPhotoStamp(n)
-            paperView.setWritingActive(n.text.isNotBlank())
+            paperView.setWritingActive(false)
             positionMachineAndEditor()
         }
     }
@@ -1592,7 +1595,7 @@ class MainActivity : Activity() {
             applyAppearance()
         })
         p.addView(section("LAMP COLOUR"))
-        listOf("Moonlight","Rose","Sage").forEachIndexed { index,name ->
+        listOf("Warm ivory","Rose","Sage").forEachIndexed { index,name ->
             p.addView(choiceRow(name,lampTint==index) {
                 lampTint=index
                 applyAppearance()
@@ -1751,15 +1754,15 @@ class MainActivity : Activity() {
     }
 
     private fun lampInkColor():Int = when(lampTint) {
-        1 -> Color.rgb(255,218,227)
-        2 -> Color.rgb(224,241,211)
-        else -> Color.rgb(222,233,255)
+        1 -> Color.rgb(91,59,66)
+        2 -> Color.rgb(55,72,48)
+        else -> Color.rgb(76,61,42)
     }
 
     private fun lampGlowColor():Int = when(lampTint) {
-        1 -> Color.argb(175,255,164,190)
-        2 -> Color.argb(175,177,220,160)
-        else -> Color.argb(175,169,202,255)
+        1 -> Color.argb(112,255,188,199)
+        2 -> Color.argb(108,190,224,171)
+        else -> Color.argb(118,255,218,157)
     }
 
     private fun toggleLampDirectly() {
@@ -1780,7 +1783,7 @@ class MainActivity : Activity() {
     private fun applyAppearance() {
         if(!::root.isInitialized || !::editor.isInitialized) return
         val paper = papers[selectedPaper]
-        val desk = if(lampOn) Color.rgb(9,10,12) else Color.rgb(35,36,38)
+        val desk = if(lampOn) Color.rgb(12,12,11) else Color.rgb(32,33,34)
         root.setBackgroundColor(desk)
         stage.setBackgroundColor(desk)
         paperView.paperColor = paper.color
@@ -3105,8 +3108,8 @@ private class IconToolButton(
 }
 
 private class PaperView(context:Context):View(context) {
-    var paperColor=Color.rgb(247,242,227)
-    var deskColor=Color.rgb(35,36,38)
+    var paperColor=Color.rgb(247,244,236)
+    var deskColor=Color.rgb(32,33,34)
     var inkColor=Color.rgb(57,53,44)
     var writingCurl=0f
         private set
@@ -3119,6 +3122,18 @@ private class PaperView(context:Context):View(context) {
         writingAnimator=android.animation.ValueAnimator.ofFloat(writingCurl,target).apply {
             duration=380L
             interpolator=android.view.animation.DecelerateInterpolator()
+            addUpdateListener { animator ->
+                writingCurl=animator.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+    fun pulseWriting() {
+        writingAnimator?.cancel()
+        writingAnimator=android.animation.ValueAnimator.ofFloat(writingCurl,1f,.72f,0f).apply {
+            duration=360L
+            interpolator=android.view.animation.AccelerateDecelerateInterpolator()
             addUpdateListener { animator ->
                 writingCurl=animator.animatedValue as Float
                 invalidate()
@@ -3152,11 +3167,11 @@ private class PaperView(context:Context):View(context) {
         val bitmap=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888)
         val textureCanvas=Canvas(bitmap)
         val texturePaint=Paint(Paint.ANTI_ALIAS_FLAG)
-        for(i in 0 until 180) {
+        for(i in 0 until 120) {
             val x=((i*73+19)%997)/997f*size
             val y=((i*191+47)%991)/991f*size
-            texturePaint.color=if(i%4==0) Color.argb(15,104,89,65) else Color.argb(7,104,89,65)
-            textureCanvas.drawCircle(x,y,if(i%7==0) 1.3f else .55f,texturePaint)
+            texturePaint.color=if(i%5==0) Color.argb(8,112,103,88) else Color.argb(4,112,103,88)
+            textureCanvas.drawCircle(x,y,if(i%7==0) .9f else .45f,texturePaint)
         }
         paperTexture=bitmap
         paperTextureShader=BitmapShader(bitmap,Shader.TileMode.REPEAT,Shader.TileMode.REPEAT)
@@ -3172,22 +3187,27 @@ private class PaperView(context:Context):View(context) {
         val right=w-dp(3).toFloat()
         val top=dp(3).toFloat()
         val bottom=h-dp(3).toFloat()
-        // Keep the top edge clean and almost straight; typing introduces a gentle sheet bow.
-        val radius=dp(if(curved) cornerRadiusDp.coerceIn(10,18) else 9).toFloat()
-        val sideBend=dp(18)*writingCurl
-        val topLift=dp(7)*writingCurl
+        // Straight upper edge; only the side walls flex gently around the moving carriage.
+        val topRadius=dp(5).toFloat()
+        val bottomRadius=dp(if(curved) cornerRadiusDp.coerceIn(12,22) else 6).toFloat()
+        val carriageY=(if(spotlightY>0f) spotlightY else top+h*.52f)
+            .coerceIn(top+dp(82),bottom-dp(82))
+        val sideBend=dp(14).toFloat()*writingCurl
 
         val page=Path().apply {
-            moveTo(left+radius,top+topLift*.22f)
-            cubicTo(left+radius*.55f,top-topLift*.30f,
-                right-radius*.55f,top-topLift*.30f,right-radius,top+topLift*.22f)
-            quadTo(right,top+topLift*.22f,right,top+radius)
-            cubicTo(right-sideBend,top+h*.36f,right-sideBend,top+h*.66f,right,bottom-radius)
-            quadTo(right,bottom,right-radius,bottom)
-            lineTo(left+radius,bottom)
-            quadTo(left,bottom,left,bottom-radius)
-            cubicTo(left+sideBend,top+h*.66f,left+sideBend,top+h*.36f,left,top+radius)
-            quadTo(left,top+topLift*.22f,left+radius,top+topLift*.22f)
+            moveTo(left+topRadius,top)
+            lineTo(right-topRadius,top)
+            quadTo(right,top,right,top+topRadius)
+            lineTo(right,carriageY-dp(46))
+            cubicTo(right-sideBend,carriageY-dp(18),right-sideBend,carriageY+dp(18),right,carriageY+dp(46))
+            lineTo(right,bottom-bottomRadius)
+            quadTo(right,bottom,right-bottomRadius,bottom)
+            lineTo(left+bottomRadius,bottom)
+            quadTo(left,bottom,left,bottom-bottomRadius)
+            lineTo(left,carriageY+dp(46))
+            cubicTo(left+sideBend,carriageY+dp(18),left+sideBend,carriageY-dp(18),left,carriageY-dp(46))
+            lineTo(left,top+topRadius)
+            quadTo(left,top,left+topRadius,top)
             close()
         }
 
@@ -3234,27 +3254,36 @@ private class PaperView(context:Context):View(context) {
         canvas.drawRect(right-dp(13),top,right,bottom,paint)
         paint.shader=null
 
-        if(writingCurl>.02f) {
-            // A small rolling highlight follows the curved sheet edge while typing.
-            val curl=dp(24)*writingCurl
-            val foldedCorner=Path().apply {
-                moveTo(right-curl,bottom)
-                quadTo(right-curl*.20f,bottom-curl*.12f,right,bottom-curl)
-                lineTo(right,bottom)
-                close()
+        if(writingCurl>.015f) {
+            // The paper bows across the writing area, following the carriage rather than a corner.
+            val foldY=(carriageY-dp(9)).coerceIn(top+dp(72),bottom-dp(72))
+            val arch=Path().apply {
+                moveTo(left+dp(7),foldY)
+                cubicTo(w*.27f,foldY-dp(13)*writingCurl,
+                    w*.73f,foldY-dp(13)*writingCurl,right-dp(7),foldY)
             }
-            paint.shader=LinearGradient(right-curl,bottom-curl,right,bottom,
-                intArrayOf(Color.argb(0,65,55,42),Color.argb((34*writingCurl).toInt(),65,55,42)),
-                null,Shader.TileMode.CLAMP)
-            canvas.drawPath(foldedCorner,paint)
-            paint.shader=null
-            paint.color=Color.argb((72*writingCurl).toInt(),255,255,255)
+            paint.shader=LinearGradient(0f,foldY-dp(20),0f,foldY+dp(18),
+                intArrayOf(
+                    Color.TRANSPARENT,
+                    Color.argb((25*writingCurl).toInt(),86,75,59),
+                    Color.argb((23*writingCurl).toInt(),255,255,255),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f,.40f,.60f,1f),Shader.TileMode.CLAMP)
             paint.style=Paint.Style.STROKE
+            paint.strokeWidth=dp(23).toFloat()*writingCurl
+            canvas.drawPath(arch,paint)
+            paint.shader=null
+            paint.color=Color.argb((36*writingCurl).toInt(),86,75,59)
             paint.strokeWidth=dp(1).toFloat()
-            canvas.drawPath(Path().apply {
-                moveTo(right-curl,bottom)
-                quadTo(right-curl*.20f,bottom-curl*.12f,right,bottom-curl)
-            },paint)
+            canvas.drawPath(arch,paint)
+            val highlight=Path().apply {
+                moveTo(left+dp(10),foldY+dp(3))
+                cubicTo(w*.28f,foldY-dp(6)*writingCurl,
+                    w*.72f,foldY-dp(6)*writingCurl,right-dp(10),foldY+dp(3))
+            }
+            paint.color=Color.argb((56*writingCurl).toInt(),255,255,255)
+            canvas.drawPath(highlight,paint)
             paint.style=Paint.Style.FILL
         }
 
@@ -3340,58 +3369,42 @@ private class PaperView(context:Context):View(context) {
         }
 
         if(lampOn) {
-            // First lower the whole sheet into the night, then reveal a broad
-            // cone of warm light from the hammer position up the page.
-            paint.color=Color.argb(76,8,9,11)
+            // Soft warm light spills across the sheet with no hard triangular edge.
+            paint.color=Color.argb(64,11,11,10)
             canvas.drawRect(left,top,right,bottom,paint)
 
-            val x=left+(right-left)*spotlightX.coerceIn(.06f,.94f)
-            val sourceY=if(spotlightY>0f) spotlightY.coerceIn(top+dp(100),bottom-dp(40))
-                else top+(bottom-top)*.58f
-            val warmth=(lampWarmth/100f)
+            val x=left+(right-left)*spotlightX.coerceIn(.08f,.92f)
+            val sourceY=if(spotlightY>0f) spotlightY.coerceIn(top+dp(75),bottom-dp(65))
+                else top+(bottom-top)*.48f
+            val warmth=(lampWarmth/100f).coerceIn(0f,1f)
             val tint=when(lampTint) {
-                1 -> intArrayOf(255,214,221)  // Rose
-                2 -> intArrayOf(225,239,207)  // Sage
-                else -> intArrayOf(255,238,211) // Warm paper light
+                1 -> intArrayOf(255,192,205)
+                2 -> intArrayOf(211,231,194)
+                else -> intArrayOf(255,225,184)
             }
-            val red=(tint[0]+(255-tint[0])*warmth*.18f).toInt().coerceIn(0,255)
-            val green=(tint[1]+(235-tint[1])*warmth*.18f).toInt().coerceIn(0,255)
-            val blue=(tint[2]+(205-tint[2])*warmth*.18f).toInt().coerceIn(0,255)
-            val strength=(76+lampIntensity*.82f).toInt().coerceIn(65,165)
-            val spread=(right-left)*(lampBeamWidth/100f)*.5f
-            val beam=Path().apply {
-                moveTo(x,sourceY)
-                lineTo((x-spread).coerceIn(left+dp(10),right-dp(10)),top+dp(9))
-                quadTo(x,top-dp(12),(x+spread).coerceIn(left+dp(10),right-dp(10)),top+dp(9))
-                close()
-            }
-            canvas.save()
-            canvas.clipPath(beam)
+            val red=(tint[0]+(255-tint[0])*warmth*.08f).toInt().coerceIn(0,255)
+            val green=(tint[1]+(246-tint[1])*warmth*.12f).toInt().coerceIn(0,255)
+            val blue=(tint[2]+(226-tint[2])*warmth*.12f).toInt().coerceIn(0,255)
+            val strength=(112+lampIntensity*.68f).toInt().coerceIn(92,180)
+            val radius=max(w*.88f,(bottom-top)*.70f)
             paint.shader=RadialGradient(
-                x,top+(sourceY-top)*.44f,max(right-left,sourceY-top)*.86f,
+                x,sourceY-dp(28),radius,
                 intArrayOf(
-                    Color.argb((strength+8).coerceAtMost(190),red,green,blue),
-                    Color.argb((strength*.72f).toInt(),255,239,218),
-                    Color.argb((strength*.30f).toInt(),255,229,198),
+                    Color.argb((strength+25).coerceAtMost(205),red,green,blue),
+                    Color.argb((strength*.78f).toInt(),255,238,211),
+                    Color.argb((strength*.32f).toInt(),255,225,190),
                     Color.TRANSPARENT
                 ),
-                floatArrayOf(0f,.35f,.72f,1f),
+                floatArrayOf(0f,.40f,.76f,1f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawRect(left,top,right,bottom,paint)
             paint.shader=null
-            canvas.restore()
 
-            paint.shader=RadialGradient(x,sourceY-dp(13),dp(145).toFloat(),
-                intArrayOf(Color.argb(112,255,241,213),Color.argb(42,255,222,178),Color.TRANSPARENT),
-                floatArrayOf(0f,.48f,1f),Shader.TileMode.CLAMP)
-            canvas.drawCircle(x,sourceY-dp(13),dp(165).toFloat(),paint)
-            paint.shader=null
-
-            paint.shader=RadialGradient(x,top+(sourceY-top)*.35f,max(w,bottom-top)*.88f,
-                intArrayOf(Color.TRANSPARENT,Color.TRANSPARENT,Color.argb(30,13,14,15)),
-                floatArrayOf(0f,.68f,1f),Shader.TileMode.CLAMP)
-            canvas.drawRect(left,top,right,bottom,paint)
+            paint.shader=RadialGradient(x,sourceY-dp(22),dp(205).toFloat(),
+                intArrayOf(Color.argb(66,255,236,199),Color.argb(24,255,220,173),Color.TRANSPARENT),
+                floatArrayOf(0f,.50f,1f),Shader.TileMode.CLAMP)
+            canvas.drawCircle(x,sourceY-dp(22),dp(205).toFloat(),paint)
             paint.shader=null
         }
 
@@ -3492,7 +3505,7 @@ private class TypewriterView(context:Context):View(context) {
             val lampColor=when(lampTint) {
                 1 -> intArrayOf(255,190,207)
                 2 -> intArrayOf(195,224,184)
-                else -> intArrayOf(202,220,250)
+                else -> intArrayOf(255,224,174)
             }
             paint.shader=RadialGradient(x,y-34f*d,dp(185).toFloat(),
                 intArrayOf(
