@@ -1640,7 +1640,7 @@ class MainActivity : Activity() {
                     canvas.drawText(SimpleDateFormat("MMMM d, yyyy",Locale.getDefault()).format(Date(now())),
                         margin.toFloat(),101f,pagePaint)
                     if(photo!=null) {
-                        val stamp=RectF(pageWidth-margin-160f,topMargin-15f,pageWidth-margin,topMargin+155f)
+                        val stamp=RectF(pageWidth-margin-160f,topMargin-15f,(pageWidth-margin).toFloat(),topMargin+155f)
                         pagePaint.color=Color.rgb(247,244,235)
                         canvas.drawRoundRect(stamp,9f,9f,pagePaint)
                         val inset=RectF(stamp.left+7,stamp.top+7,stamp.right-7,stamp.bottom-7)
