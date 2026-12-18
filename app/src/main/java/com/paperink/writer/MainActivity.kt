@@ -66,11 +66,33 @@ class MainActivity : Activity() {
         PaperStyle("Linen", Color.rgb(231,219,199), Color.rgb(63,53,43), Color.rgb(157,126,91)),
         PaperStyle("Night", Color.rgb(42,42,40), Color.rgb(236,229,211), Color.rgb(188,158,111))
     )
-    private val capsuleNames = listOf("Classic","Sea glass","Sage","Rose","Leather","Meteor","Moss")
-    private val capsuleColors = intArrayOf(
-        Color.rgb(242,239,229), Color.rgb(91,137,143), Color.rgb(123,151,132), Color.rgb(145,112,126),
-        Color.rgb(165,125,83), Color.rgb(63,67,69), Color.rgb(91,108,83)
+    private val capsuleNames = listOf(
+        "Classic","Sea glass","Sage","Rose","Leather","Meteor","Moss",
+        "Snow Globe","Rotary Phone","Candlelight","Evergreen","Frosted Glass",
+        "Winter Ribbon","Silver Bell","Plum Velvet","Paper Star",
+        "Egypt","Türkiye","Ukraine","Kazakhstan","Mexico"
     )
+    private val capsuleColors = intArrayOf(
+        Color.rgb(242,239,229),Color.rgb(91,137,143),Color.rgb(123,151,132),
+        Color.rgb(145,112,126),Color.rgb(165,125,83),Color.rgb(63,67,69),
+        Color.rgb(91,108,83),Color.rgb(133,159,177),Color.rgb(48,88,75),
+        Color.rgb(191,155,93),Color.rgb(49,74,59),Color.rgb(195,211,214),
+        Color.rgb(155,69,77),Color.rgb(158,166,166),Color.rgb(100,72,107),
+        Color.rgb(218,193,136),Color.rgb(166,59,50),Color.rgb(176,60,58),
+        Color.rgb(77,131,190),Color.rgb(61,141,151),Color.rgb(67,130,80)
+    )
+    private val charmNames = listOf(
+        "Snowflake","Rotary phone","Winter bell","Snow globe","Paper star",
+        "Candle","Pine sprig","Pearl","Rose","Ivy","Antique key","Heart",
+        "Moon","Envelope","Fountain pen","Camera","Compass","Clover","Lantern"
+    )
+    private val charmGlyphs = listOf(
+        "❄","☎","♫","◉","✦","♜","♧","◌","✿","❧","⚿","♥","☾","✉","✒","▣","⌖","☘","♢"
+    )
+    private val paperMarkNames = listOf(
+        "Star","Rose","Crescent","Postmark","Leaf","Flower","Quill","Globe","Compass"
+    )
+    private val paperMarkGlyphs = listOf("✳","❀","☾","✉","❧","✿","✒","◎","⌖")
     private val railNames = listOf("Polished steel","Dark graphite","Warm brass")
     private val railColors = intArrayOf(Color.rgb(145,153,151),Color.rgb(54,57,55),Color.rgb(166,135,87))
     private val inkNames = listOf("Fresh","Seasoned","Worn","Clean")
@@ -108,6 +130,10 @@ class MainActivity : Activity() {
     private var ruledPaper = false
     private var embossedMark = false
     private var showCharm = true
+    private var selectedCharm = 0
+    private var selectedPaperMark = 0
+    private var hapticsEnabled = true
+    private var hapticStrength = 1
     private var restoringText = false
     private var pendingDeletedText = ""
     private var pendingDeleteStart = 0
@@ -737,6 +763,10 @@ class MainActivity : Activity() {
         lampBeamWidth=prefs.getInt("beamWidth",78).coerceIn(28,100)
         selectedSoundProfile=prefs.getInt("soundProfile",1).coerceIn(0,2)
         bellEnabled=prefs.getBoolean("bellEnabled",true)
+        selectedCharm=prefs.getInt("selectedCharm",0).coerceIn(charmNames.indices)
+        selectedPaperMark=prefs.getInt("paperMark",0).coerceIn(paperMarkGlyphs.indices)
+        hapticsEnabled=prefs.getBoolean("hapticsEnabled",true)
+        hapticStrength=prefs.getInt("hapticStrength",1).coerceIn(0,2)
         railFollowsCaret=prefs.getBoolean("railFollowsCaret",true)
         overrideInk=if(prefs.contains("customInk")) prefs.getInt("customInk",Color.BLACK) else null
     }
@@ -749,16 +779,14 @@ class MainActivity : Activity() {
             .putBoolean("embossed",embossedMark).putBoolean("charm",showCharm).putBoolean("crossOut",correctionCrossOut)
             .putBoolean("gardenEnabled",gardenEnabled).putInt("gardenStyle",gardenStyle)
             .putInt("beamWidth",lampBeamWidth).putInt("soundProfile",selectedSoundProfile)
-            .putBoolean("bellEnabled",bellEnabled).putBoolean("railFollowsCaret",railFollowsCaret)
+            .putBoolean("bellEnabled",bellEnabled).putInt("selectedCharm",selectedCharm)
+            .putInt("paperMark",selectedPaperMark).putBoolean("hapticsEnabled",hapticsEnabled)
+            .putInt("hapticStrength",hapticStrength).putBoolean("railFollowsCaret",railFollowsCaret)
         if (overrideInk!=null) e.putInt("customInk",overrideInk!!) else e.remove("customInk")
         e.apply()
     }
     private fun activeNote()=notes.firstOrNull { it.id==activeId && it.deletedAt==0L }
     private fun createNote() {
-        if (notes.count { it.deletedAt==0L } >= 3) {
-            toast("The Box can hold three active letters in this edition.")
-            return
-        }
         photoStampView?.let { stage.removeView(it) }
         photoStampView = null
         val n=NoteRecord(now(),"",now(),now())
@@ -1319,6 +1347,7 @@ class MainActivity : Activity() {
         paperView.lampBeamWidth = lampBeamWidth
         paperView.gardenEnabled = gardenEnabled
         paperView.gardenStyle = gardenStyle
+        paperView.paperMarkGlyph = paperMarkGlyphs[selectedPaperMark]
         val ink = overrideInk ?: inkColors[selectedInk]
         paperView.inkColor = ink
         editor.setTextColor(darken(ink,inkDarkness))
@@ -1334,6 +1363,7 @@ class MainActivity : Activity() {
         railView.railColor = railColors[selectedRail]
         railView.lampOn = lampOn
         railView.charm = showCharm
+        railView.charmGlyph = charmGlyphs[selectedCharm]
         paperView.invalidate()
         railView.invalidate()
         window.statusBarColor = desk
@@ -1914,6 +1944,7 @@ private class PaperView(context:Context):View(context) {
     var cornerRadiusDp=52
     var ruled=false
     var embossed=false
+    var paperMarkGlyph="✳"
     var lampOn=false
     var lampWarmth=72
     var lampIntensity=62
@@ -2084,7 +2115,7 @@ private class PaperView(context:Context):View(context) {
             paint.color=Color.argb(55,Color.red(accentColor),Color.green(accentColor),Color.blue(accentColor))
             paint.textSize=dp(17).toFloat()
             paint.typeface=Typeface.create("serif",Typeface.ITALIC)
-            canvas.drawText("✳",right-dp(42).toFloat(),top+dp(44).toFloat(),paint)
+            canvas.drawText(paperMarkGlyph,right-dp(42).toFloat(),top+dp(44).toFloat(),paint)
         }
 
         if(lampOn) {
@@ -2160,6 +2191,7 @@ private class TypewriterView(context:Context):View(context) {
     var railColor=Color.rgb(75,79,80)
     var lampOn=false
     var charm=true
+    var charmGlyph="✦"
     var capsuleWidth=86
     var capsuleHeight=36
     var railThickness=6
@@ -2267,12 +2299,19 @@ private class TypewriterView(context:Context):View(context) {
         canvas.restore()
 
         if(charm) {
+            val charmX=r.right-dp(10).toFloat()
+            val charmY=bottom+dp(18).toFloat()
             paint.color=Color.rgb(155,128,91)
-            canvas.drawLine(r.right-dp(16),bottom-dp(2),r.right-dp(10),bottom+dp(13),paint)
-            paint.color=Color.rgb(179,147,106)
-            canvas.drawCircle(r.right-dp(9),bottom+dp(16),dp(5).toFloat(),paint)
-            paint.color=Color.rgb(240,222,184)
-            canvas.drawCircle(r.right-dp(11),bottom+dp(14),1.5f*d,paint)
+            paint.strokeWidth=dp(1).toFloat()
+            paint.style=Paint.Style.STROKE
+            canvas.drawLine(r.right-dp(16),bottom-dp(2),charmX,charmY-dp(5),paint)
+            paint.style=Paint.Style.FILL
+            paint.color=Color.rgb(242,235,215)
+            paint.textSize=dp(16).toFloat()
+            paint.typeface=Typeface.create("serif",Typeface.BOLD)
+            paint.setShadowLayer(2f*d,0f,1f*d,Color.argb(120,0,0,0))
+            canvas.drawText(charmGlyph,charmX-dp(7),charmY+dp(5),paint)
+            paint.clearShadowLayer()
         }
     }
 
