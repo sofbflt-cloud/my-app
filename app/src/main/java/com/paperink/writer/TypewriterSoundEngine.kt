@@ -34,16 +34,22 @@ class TypewriterSoundEngine(context: Context) {
         pool.setOnLoadCompleteListener { _, sampleId, status ->
             if (status == 0) {
                 ready.add(sampleId)
-                val queued = pending.toList()
-                pending.clear()
-                queued.forEach { (name, volume) -> playNow(name, volume) }
+                val iterator = pending.iterator()
+                while (iterator.hasNext()) {
+                    val (name, volume) = iterator.next()
+                    val pendingId = sounds[name]
+                    if (pendingId != null && ready.contains(pendingId)) {
+                        playNow(name, volume)
+                        iterator.remove()
+                    }
+                }
             }
         }
 
-        load("soft-key", makeWav("soft-key", 42, 1740.0, 0.055, 2))
-        load("classic-key", makeWav("classic-key", 56, 2260.0, 0.072, 4))
-        load("heavy-key", makeWav("heavy-key", 70, 980.0, 0.095, 6))
-        load("return", makeWav("return", 88, 640.0, 0.46, 7))
+        load("soft-key", makeWav("soft-key", 22050, 1740.0, 0.055, 2))
+        load("classic-key", makeWav("classic-key", 22050, 2260.0, 0.072, 4))
+        load("heavy-key", makeWav("heavy-key", 22050, 980.0, 0.095, 6))
+        load("return", makeWav("return", 22050, 640.0, 0.46, 7))
         load("bell", makeBell())
     }
 
