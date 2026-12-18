@@ -1977,7 +1977,7 @@ private class PaperView(context:Context):View(context) {
                 }
                 paint.color=Color.argb(118,Color.red(vineColor),Color.green(vineColor),Color.blue(vineColor))
                 paint.style=Paint.Style.STROKE
-                paint.strokeWidth=dp(1.7f).toFloat()
+                paint.strokeWidth=1.7f*resources.displayMetrics.density
                 canvas.drawPath(vine,paint)
                 paint.style=Paint.Style.FILL
 
@@ -2008,10 +2008,10 @@ private class PaperView(context:Context):View(context) {
                             val fx=x+(kotlin.math.cos(angle)*dp(5)).toFloat()
                             val fy=y+(kotlin.math.sin(angle)*dp(5)).toFloat()
                             paint.color=petal
-                            canvas.drawCircle(fx,fy,dp(2.8f),paint)
+                            canvas.drawCircle(fx,fy,2.8f*resources.displayMetrics.density,paint)
                         }
                         paint.color=Color.rgb(214,177,92)
-                        canvas.drawCircle(x,y,dp(2.1f),paint)
+                        canvas.drawCircle(x,y,2.1f*resources.displayMetrics.density,paint)
                     }
                 }
             }
