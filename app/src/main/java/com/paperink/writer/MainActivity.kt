@@ -1668,7 +1668,7 @@ class MainActivity : Activity() {
                 intArrayOf(
                     lightenPaper(capsuleColors[selectedCapsule],.3f),
                     capsuleColors[selectedCapsule],
-                    darken(capsuleColors[selectedCapsule],.84f)
+                    darken(capsuleColors[selectedCapsule],84)
                 ),null,Shader.TileMode.CLAMP)
             setShadowLayer(7f*d,0f,3f*d,Color.argb(115,0,0,0))
         }
@@ -1747,7 +1747,7 @@ class MainActivity : Activity() {
             val caretLine=layout.getLineForOffset(caretOffset)
             val caretPage=(layout.getLineTop(caretLine)/printableHeight).coerceIn(0,pageCount-1)
             val caretX=margin+layout.getPrimaryHorizontal(caretOffset)
-            val caretY=topMargin+layout.getLineBaseline(caretLine)-caretPage*printableHeight
+            val caretY=(topMargin+layout.getLineBaseline(caretLine)-caretPage*printableHeight).toFloat()
             val title=note?.let { noteTitle(it) } ?: "Untitled letter"
             val directory=File(cacheDir,"shared-pages").apply { mkdirs() }
             val uris=ArrayList<Uri>()
