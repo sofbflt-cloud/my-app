@@ -145,21 +145,6 @@ class MainActivity : Activity() {
         statusText = label("A little room for wonder.",11f,Color.rgb(132,128,119))
         stage = FrameLayout(this).apply { setBackgroundColor(Color.rgb(37,38,41)) }
         root.addView(stage,LinearLayout.LayoutParams(-1,0,1f))
-        counter = label("0 / 3 000",10f,Color.rgb(226,222,211),true)
-        stage.addView(IconToolButton(this,"back","Open your notes") { showBox() },
-            FrameLayout.LayoutParams(dp(38),dp(38),Gravity.TOP or Gravity.START).apply {
-                leftMargin=dp(10); topMargin=dp(5)
-            })
-        val topActions = LinearLayout(this).apply {
-            orientation=LinearLayout.HORIZONTAL
-            gravity=Gravity.CENTER_VERTICAL
-            addView(counter,LinearLayout.LayoutParams(dp(66),dp(36)))
-            addView(IconToolButton(this@MainActivity,"share","Share letter") { shareNote() },
-                LinearLayout.LayoutParams(dp(38),dp(38)))
-        }
-        stage.addView(topActions,FrameLayout.LayoutParams(-2,dp(40),Gravity.TOP or Gravity.END).apply {
-            rightMargin=dp(12); topMargin=dp(4)
-        })
         paperView = PaperView(this)
         stage.addView(paperView,FrameLayout.LayoutParams(-1,-1))
         editor = EditText(this).apply {
@@ -184,6 +169,21 @@ class MainActivity : Activity() {
             includeFontPadding = true
         }
         stage.addView(editor,FrameLayout.LayoutParams(-1,-1))
+        counter = label("0 / 3 000",10f,Color.rgb(226,222,211),true)
+        stage.addView(IconToolButton(this,"back","Open your notes") { showBox() },
+            FrameLayout.LayoutParams(dp(38),dp(38),Gravity.TOP or Gravity.START).apply {
+                leftMargin=dp(10); topMargin=dp(5)
+            })
+        val topActions = LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+            addView(counter,LinearLayout.LayoutParams(dp(66),dp(36)))
+            addView(IconToolButton(this@MainActivity,"share","Share letter") { shareNote() },
+                LinearLayout.LayoutParams(dp(38),dp(38)))
+        }
+        stage.addView(topActions,FrameLayout.LayoutParams(-2,dp(40),Gravity.TOP or Gravity.END).apply {
+            rightMargin=dp(12); topMargin=dp(4)
+        })
         railView = TypewriterView(this)
         val railParams = FrameLayout.LayoutParams(-1,dp(130),Gravity.BOTTOM)
         railParams.bottomMargin = dp(5)
