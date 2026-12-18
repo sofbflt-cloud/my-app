@@ -103,6 +103,7 @@ class MainActivity : Activity() {
     private var lastSoundAt = 0L
     private var tone: ToneGenerator? = null
     private var currentDividerFilter = ""
+    private var pdfSizeIndex = 0
     private var overrideInk: Int? = null
 
     private val reqBackupOut = 8101
@@ -449,9 +450,7 @@ class MainActivity : Activity() {
                 2 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE); type="text/plain"; putExtra(Intent.EXTRA_TITLE,"letter.txt")
                 },reqTextOut)
-                3 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE); type="application/pdf"; putExtra(Intent.EXTRA_TITLE,"letter.pdf")
-                },reqPdfOut)
+                3 -> choosePdfSize()
                 4 -> { activeNote()?.deletedAt=now(); persistNotes(); createNote(); toast("Moved to Recently Deleted") }
             }
         }.setNegativeButton("Cancel",null).show()
@@ -620,9 +619,7 @@ class MainActivity : Activity() {
                 2 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE); type="text/plain"; putExtra(Intent.EXTRA_TITLE,"letter.txt")
                 },reqTextOut)
-                3 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE); type="application/pdf"; putExtra(Intent.EXTRA_TITLE,"letter.pdf")
-                },reqPdfOut)
+                3 -> choosePdfSize()
             }
         }.setNegativeButton("Cancel",null).show()
     }
@@ -689,35 +686,53 @@ class MainActivity : Activity() {
             }
         } catch(e:Exception) { toast("Export or restore failed: "+(e.message ?: "unknown error")) }
     }
+    private fun choosePdfSize() {
+        val sizes=arrayOf("A4  ·  210 × 297 mm","US Letter  ·  8.5 × 11 in","A5  ·  148 × 210 mm")
+        AlertDialog.Builder(this).setTitle("Print-ready page size")
+            .setSingleChoiceItems(sizes,pdfSizeIndex) { dialog,which ->
+                pdfSizeIndex=which
+                dialog.dismiss()
+                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type="application/pdf"
+                    putExtra(Intent.EXTRA_TITLE,"paper-ink-letter.pdf")
+                },reqPdfOut)
+            }.setNegativeButton("Cancel",null).show()
+    }
+
     private fun exportPdf(uri:Uri) {
+        val pageWidth=when(pdfSizeIndex) { 1 -> 612; 2 -> 420; else -> 595 }
+        val pageHeight=when(pdfSizeIndex) { 1 -> 792; 2 -> 595; else -> 842 }
+        val margin=if(pdfSizeIndex==2) 35 else 50
+        val printableHeight=pageHeight-(margin*2)-62
         val pdf=PdfDocument()
-        val page=pdf.startPage(PdfDocument.PageInfo.Builder(595,842,1).create())
+        val page=pdf.startPage(PdfDocument.PageInfo.Builder(pageWidth,pageHeight,1).create())
         page.canvas.drawColor(papers[selectedPaper].color)
         val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color=papers[selectedPaper].ink; textSize=15f; typeface=Typeface.create("serif",Typeface.NORMAL)
         }
         val content=editor.text.toString()
-        val layout=StaticLayout.Builder.obtain(content,0,content.length,paint,495)
+        val layout=StaticLayout.Builder.obtain(content,0,content.length,paint,pageWidth-(margin*2))
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
             .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_RTL).setIncludePad(true).build()
-        val printableHeight=730
         val pageCount=max(1,(layout.height+printableHeight-1)/printableHeight)
         page.canvas.save()
-        page.canvas.translate(50f,58f)
+        page.canvas.translate(margin.toFloat(),(margin+8).toFloat())
         layout.draw(page.canvas)
         page.canvas.restore()
         pdf.finishPage(page)
         for(pageNumber in 1 until pageCount) {
-            val next=pdf.startPage(PdfDocument.PageInfo.Builder(595,842,pageNumber+1).create())
+            val next=pdf.startPage(PdfDocument.PageInfo.Builder(pageWidth,pageHeight,pageNumber+1).create())
             next.canvas.drawColor(papers[selectedPaper].color)
             next.canvas.save()
-            next.canvas.translate(50f,58f-(pageNumber*printableHeight))
+            next.canvas.translate(margin.toFloat(),(margin+8-(pageNumber*printableHeight)).toFloat())
             layout.draw(next.canvas)
             next.canvas.restore()
             pdf.finishPage(next)
         }
         contentResolver.openOutputStream(uri)?.use { pdf.writeTo(it) }
-        pdf.close(); toast("PDF exported")
+        pdf.close()
+        toast("PDF exported")
     }
     private fun prompt(title:String,done:(String)->Unit) {
         val input=EditText(this).apply { hint=title; setSingleLine(true) }
