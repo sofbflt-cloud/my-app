@@ -78,7 +78,7 @@ class MainActivity : Activity() {
     private lateinit var railView: TypewriterView
     private lateinit var counter: TextView
     private lateinit var statusText: TextView
-    private var boxDialog: AlertDialog? = null
+    private var boxDialog: android.app.Dialog? = null
     private val notes = mutableListOf<NoteRecord>()
     private val dividers = mutableListOf("Inbox","Letters","Ideas")
     private var activeId = 0L
@@ -114,6 +114,7 @@ class MainActivity : Activity() {
     private var paperCurve = 48
     private val saveHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var pendingSave: Runnable? = null
+    private var keyboardVisible = false
 
     private val reqBackupOut = 8101
     private val reqBackupIn = 8102
@@ -139,95 +140,147 @@ class MainActivity : Activity() {
     private fun buildScreen() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(37,38,41))
+            setBackgroundColor(Color.rgb(35,36,38))
+            clipChildren = false
+            clipToPadding = false
         }
         setContentView(root)
-        statusText = label("A little room for wonder.",11f,Color.rgb(132,128,119))
-        stage = FrameLayout(this).apply { setBackgroundColor(Color.rgb(37,38,41)) }
+
+        stage = FrameLayout(this).apply {
+            setBackgroundColor(Color.rgb(35,36,38))
+            clipChildren = false
+            clipToPadding = false
+        }
         root.addView(stage,LinearLayout.LayoutParams(-1,0,1f))
+
+        // The desk is the canvas. The sheet, text, machine and controls are
+        // independent layers so the keyboard can resize the writing area.
         paperView = PaperView(this)
         stage.addView(paperView,FrameLayout.LayoutParams(-1,-1))
+
         editor = EditText(this).apply {
             textSize = fontSize.toFloat()
-            typeface = Typeface.create("serif",Typeface.NORMAL)
+            typeface = Typeface.create("monospace",Typeface.NORMAL)
+            letterSpacing = .018f
             gravity = Gravity.START or Gravity.BOTTOM
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
             isSingleLine = false
-            setLineSpacing(dp(3).toFloat(),1.04f)
+            setLineSpacing(dp(4).toFloat(),1.06f)
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
             setTextColor(papers[selectedPaper].ink)
-            setHintTextColor(Color.argb(115,85,83,72))
+            setHintTextColor(Color.argb(118,75,70,60))
             hint = "Dear June,\n\nA little room for wonder.\n\nSlow down.\nFind your next sentence."
-            setPadding(dp(marginSize),dp(30),dp(marginSize),dp(145))
+            setPadding(dp(marginSize),dp(36),dp(marginSize),dp(220))
             setBackgroundColor(Color.TRANSPARENT)
             filters = arrayOf(InputFilter.LengthFilter(3000))
             isVerticalScrollBarEnabled = false
             includeFontPadding = true
+            gravity = Gravity.START or Gravity.BOTTOM
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            setSelectAllOnFocus(false)
         }
         stage.addView(editor,FrameLayout.LayoutParams(-1,-1))
-        counter = label("0 / 3 000",10f,Color.rgb(226,222,211),true)
-        stage.addView(IconToolButton(this,"back","Open your notes") { showBox() },
-            FrameLayout.LayoutParams(dp(38),dp(38),Gravity.TOP or Gravity.START).apply {
-                leftMargin=dp(10); topMargin=dp(5)
-            })
-        val topActions = LinearLayout(this).apply {
-            orientation=LinearLayout.HORIZONTAL
-            gravity=Gravity.CENTER_VERTICAL
-            addView(counter,LinearLayout.LayoutParams(dp(66),dp(36)))
-            addView(IconToolButton(this@MainActivity,"share","Share letter") { shareNote() },
-                LinearLayout.LayoutParams(dp(38),dp(38)))
+
+        // A quiet floating header, not a separate navigation strip.
+        val boxButton = pill("▣  Box") { showBox() }.apply {
+            textSize = 10f
+            elevation = dp(2).toFloat()
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(Color.argb(218,244,241,232))
+                setStroke(dp(1),Color.argb(90,255,255,255))
+            }
         }
-        stage.addView(topActions,FrameLayout.LayoutParams(-2,dp(40),Gravity.TOP or Gravity.END).apply {
-            rightMargin=dp(12); topMargin=dp(4)
+        stage.addView(boxButton,FrameLayout.LayoutParams(dp(78),dp(33),Gravity.TOP or Gravity.START).apply {
+            leftMargin = dp(13)
+            topMargin = dp(12)
         })
+
+        counter = label("0 / 3 000",10f,Color.rgb(226,222,211),true)
+        val headerActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6),dp(2),dp(6),dp(2))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(Color.argb(78,235,232,223))
+                setStroke(dp(1),Color.argb(36,255,255,255))
+            }
+            addView(counter,LinearLayout.LayoutParams(dp(58),dp(32)))
+            addView(IconToolButton(this@MainActivity,"share","Share letter") { shareNote() },
+                LinearLayout.LayoutParams(dp(34),dp(32)))
+            addView(pill("Studio") { showStudio() }.apply {
+                textSize = 10f
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(15).toFloat()
+                    setColor(Color.argb(218,244,241,232))
+                }
+            },LinearLayout.LayoutParams(dp(63),dp(30)))
+        }
+        stage.addView(headerActions,FrameLayout.LayoutParams(-2,dp(37),Gravity.TOP or Gravity.END).apply {
+            rightMargin = dp(12)
+            topMargin = dp(10)
+        })
+
         railView = TypewriterView(this)
-        val railParams = FrameLayout.LayoutParams(-1,dp(130),Gravity.BOTTOM)
-        railParams.bottomMargin = dp(5)
-        stage.addView(railView,railParams)
-        railView.capsuleWidth=railCapsuleWidth
-        railView.capsuleHeight=railCapsuleHeight
-        railView.railThickness=railThickness
-        railView.post { applyRailTranslation() }
-        var dragStartX=0f
-        var dragStartY=0f
-        var startProgress=railView.progress
-        var startOffset=railOffsetY
-        var didDrag=false
+        railView.capsuleWidth = railCapsuleWidth
+        railView.capsuleHeight = railCapsuleHeight
+        railView.railThickness = railThickness
+        stage.addView(railView,FrameLayout.LayoutParams(-1,dp(130),Gravity.TOP or Gravity.START))
+
+        var dragStartX = 0f
+        var dragStartY = 0f
+        var startProgress = railView.progress
+        var startOffset = railOffsetY
+        var touchStartedAt = 0L
+        var didDrag = false
         railView.setOnTouchListener { view,event ->
             when(event.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
-                    dragStartX=event.rawX; dragStartY=event.rawY
-                    startProgress=railView.progress; startOffset=railOffsetY
-                    didDrag=false
+                    dragStartX = event.rawX
+                    dragStartY = event.rawY
+                    startProgress = railView.progress
+                    startOffset = railOffsetY
+                    touchStartedAt = event.eventTime
+                    didDrag = false
                     true
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
-                    val dx=event.rawX-dragStartX
-                    val dy=event.rawY-dragStartY
-                    if(kotlin.math.abs(dy)>dp(7) && kotlin.math.abs(dy)>kotlin.math.abs(dx)) {
-                        didDrag=true
-                        railOffsetY=(startOffset+dy/resources.displayMetrics.density)
-                            .coerceIn(-(max(0,stage.height-dp(112))/resources.displayMetrics.density),0f)
-                        applyRailTranslation()
-                    } else if(kotlin.math.abs(dx)>dp(5)) {
-                        didDrag=true
-                        railFollowsCaret=false
-                        railView.progress=(startProgress+dx/max(1,view.width)*1.65f).coerceIn(0f,1f)
-                        paperView.spotlightX=railView.progress
-                        paperView.invalidate()
-                        railView.invalidate()
+                    val dx = event.rawX - dragStartX
+                    val dy = event.rawY - dragStartY
+                    if (kotlin.math.abs(dx) > dp(5) || kotlin.math.abs(dy) > dp(5)) didDrag = true
+                    if (didDrag && kotlin.math.abs(dx) >= kotlin.math.abs(dy)) {
+                        railFollowsCaret = false
+                        railView.progress = (startProgress + dx / max(1,view.width) * 1.65f).coerceIn(0f,1f)
+                        paperView.spotlightX = railView.progress
+                    } else if (didDrag) {
+                        val density = resources.displayMetrics.density
+                        railOffsetY = (startOffset + dy / density)
+                            .coerceIn(-(stage.height / density * .24f),stage.height / density * .22f)
+                        positionMachineAndEditor()
                     }
+                    railView.invalidate()
+                    paperView.invalidate()
                     true
                 }
                 android.view.MotionEvent.ACTION_UP -> {
-                    if(didDrag) {
+                    if (didDrag) {
                         persistSettings()
                         view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                    } else showLampStudio()
+                    } else {
+                        val held = event.eventTime - touchStartedAt
+                        if (held >= 520L) {
+                            lampOn = !lampOn
+                            applyAppearance()
+                            toast(if(lampOn) "Night writing is on" else "Night writing is off")
+                        } else {
+                            toggleKeyboard()
+                        }
+                    }
                     true
                 }
                 android.view.MotionEvent.ACTION_CANCEL -> true
@@ -235,57 +288,61 @@ class MainActivity : Activity() {
             }
         }
 
-        val barScroll=HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled=false
-            isFillViewport=true
-            clipToPadding=false
+        // The quick bar floats above the system keyboard, as an accessory row.
+        val barScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = true
+            clipToPadding = false
             setBackgroundColor(Color.TRANSPARENT)
-            setPadding(dp(14),0,dp(14),0)
+            setPadding(dp(14),dp(2),dp(14),dp(2))
         }
-        val bar=LinearLayout(this).apply {
-            orientation=LinearLayout.HORIZONTAL
-            gravity=Gravity.CENTER
-            setPadding(dp(8),dp(5),dp(8),dp(5))
-            background=android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius=dp(24).toFloat()
-                setColor(Color.rgb(249,247,241))
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(7),dp(5),dp(7),dp(5))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(24).toFloat()
+                setColor(Color.argb(238,247,245,238))
                 setStroke(dp(1),Color.rgb(232,228,218))
             }
-            elevation=dp(5).toFloat()
+            elevation = dp(7).toFloat()
         }
         fun addTool(icon:String,description:String,action:()->Unit) {
             bar.addView(IconToolButton(this,icon,description,action),
-                LinearLayout.LayoutParams(dp(39),dp(38)).apply {
-                    leftMargin=dp(2); rightMargin=dp(2)
+                LinearLayout.LayoutParams(dp(43),dp(40)).apply {
+                    leftMargin = dp(2)
+                    rightMargin = dp(2)
                 })
         }
-        addTool("keyboard","Hide keyboard") {
-            val imm=getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-            imm.hideSoftInputFromWindow(editor.windowToken,0)
+        addTool("paper","Paper and page layout") { showPaperStudio() }
+        addTool("ribbon","Ribbon and ink") { showRibbonStudio() }
+        addTool("flower","Capsule and charms") { showCapsuleStudio() }
+        addTool("lamp","Lamp settings") { showLampStudio() }
+        addTool("moon","Toggle night writing") {
+            lampOn = !lampOn
+            applyAppearance()
         }
-        addTool("box","Open Box") { showBox() }
-        addTool("heart","Insert heart") { insertAtCursor("♥") }
-        addTool("page","Paper settings") { showPaperStudio() }
-        addTool("search","Find in letter") { showFindInLetter() }
+        addTool("sound","Sound and touch") { showSoundStudio() }
         addTool("emoji","Emoji keyboard") { showEmojiPicker() }
-        addTool("lamp","Light settings") { showLampStudio() }
-        addTool("more","Open Studio") { showStudio() }
-        barScroll.addView(bar,FrameLayout.LayoutParams(-2,dp(48)))
+        barScroll.addView(bar,HorizontalScrollView.LayoutParams(-2,dp(50)))
         root.addView(barScroll,LinearLayout.LayoutParams(-1,dp(56)))
 
         editor.addTextChangedListener(object: TextWatcher {
             override fun beforeTextChanged(s: CharSequence?,start:Int,count:Int,after:Int) {
-                pendingDeletedText = if (correctionCrossOut && count > 0 && after == 0) s?.subSequence(start,start+count)?.toString().orEmpty() else ""
+                pendingDeletedText = if (correctionCrossOut && count > 0 && after == 0)
+                    s?.subSequence(start,start+count)?.toString().orEmpty() else ""
                 pendingDeleteStart = start
             }
             override fun onTextChanged(s: CharSequence?,start:Int,before:Int,count:Int) {
                 if (!restoringText) {
                     if (pendingDeletedText.isNotEmpty() && before > 0 && count == 0) {
-                        val marked = pendingDeletedText.map { ch -> if (ch.isWhitespace()) ch.toString() else ch.toString() + "\u0336" }.joinToString("")
+                        val marked = pendingDeletedText.map { ch ->
+                            if (ch.isWhitespace()) ch.toString() else ch.toString() + "\u0336"
+                        }.joinToString("")
                         val insertionPoint = pendingDeleteStart
                         pendingDeletedText = ""
                         restoringText = true
-                        editor.text?.insert(insertionPoint.coerceIn(0, editor.length()), marked)
+                        editor.text?.insert(insertionPoint.coerceIn(0,editor.length()),marked)
                         restoringText = false
                         val revised = editor.text.toString()
                         saveActive(revised)
@@ -298,19 +355,44 @@ class MainActivity : Activity() {
                     val layout = editor.layout
                     val selection = editor.selectionStart.coerceAtLeast(0)
                     if (railFollowsCaret && layout != null && selection <= (s?.length ?: 0)) {
-                        val x = layout.getPrimaryHorizontal(selection)-editor.scrollX
-                        railView.progress = (x/max(1,editor.width-editor.paddingLeft-editor.paddingRight)).coerceIn(0f,1f)
+                        val x = layout.getPrimaryHorizontal(selection) - editor.scrollX
+                        railView.progress = (x / max(1,editor.width-editor.paddingLeft-editor.paddingRight))
+                            .coerceIn(0f,1f)
                     }
-                    paperView.spotlightX=railView.progress
-                    railView.invalidate()
+                    paperView.spotlightX = railView.progress
                     paperView.invalidate()
+                    railView.invalidate()
                     if (soundOn && count > 0) playKey()
                 }
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
+
+        stage.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
+            positionMachineAndEditor()
+        }
+        root.viewTreeObserver.addOnGlobalLayoutListener {
+            val visible = android.graphics.Rect()
+            root.getWindowVisibleDisplayFrame(visible)
+            val total = root.rootView.height
+            keyboardVisible = total - visible.bottom > dp(170)
+        }
+        stage.post { positionMachineAndEditor() }
         applyAppearance()
     }
+
+    private fun toggleKeyboard() {
+        if (!::editor.isInitialized) return
+        val manager = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        if (keyboardVisible) {
+            manager.hideSoftInputFromWindow(editor.windowToken,0)
+        } else {
+            editor.requestFocus()
+            manager.showSoftInput(editor,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+
 
     private fun label(text:String,size:Float,color:Int,mono:Boolean=false) = TextView(this).apply {
         this.text=text; textSize=size; setTextColor(color); gravity=Gravity.CENTER
@@ -640,54 +722,162 @@ class MainActivity : Activity() {
     }
 
     private fun showBox() {
-        val panel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(8),dp(16),dp(6)) }
-        val search=EditText(this).apply { hint="Search notes"; setSingleLine(true); textSize=14f; background=rounded(Color.rgb(247,244,235),Color.rgb(222,216,204)) }
-        panel.addView(search,LinearLayout.LayoutParams(-1,dp(44)))
-        val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER }
-        actions.addView(pill("New note +") { createNote(); boxDialog?.dismiss() },LinearLayout.LayoutParams(0,dp(40),1f))
-        actions.addView(space(6))
-        actions.addView(pill("Dividers") { boxDialog?.dismiss(); showDividers() },LinearLayout.LayoutParams(0,dp(40),1f))
-        actions.addView(space(6))
-        actions.addView(pill("Trash") { boxDialog?.dismiss(); showTrash() },LinearLayout.LayoutParams(0,dp(40),1f))
-        panel.addView(actions,LinearLayout.LayoutParams(-1,dp(48)))
-        val scroll=ScrollView(this)
-        val list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-        scroll.addView(list)
-        panel.addView(scroll,LinearLayout.LayoutParams(-1,dp(330)))
-        fun render(q:String) {
-            list.removeAllViews()
-            val filtered=notes.filter { it.deletedAt==0L && (it.text.contains(q,true) || it.divider.contains(q,true)) &&
-                (currentDividerFilter.isEmpty() || it.divider==currentDividerFilter) }.sortedByDescending { it.updatedAt }
-            if(filtered.isEmpty()) list.addView(label("No letters found.",14f,Color.GRAY))
-            filtered.groupBy { SimpleDateFormat("MMMM yyyy",Locale.getDefault()).format(Date(it.updatedAt)) }
-                .forEach { (month,items) ->
-                    list.addView(section(month))
-                    items.forEach { n ->
-                        val row=LinearLayout(this).apply {
-                            orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(8),dp(12),dp(8))
-                            background=rounded(Color.rgb(249,247,240),Color.rgb(225,219,207))
-                            setOnClickListener { currentDividerFilter=""; openNote(n); boxDialog?.dismiss() }
-                        }
-                        row.addView(TextView(this).apply {
-                            text=noteTitle(n); textSize=15f; typeface=Typeface.create("serif",Typeface.BOLD)
-                            setTextColor(Color.rgb(59,56,48))
-                        })
-                        row.addView(TextView(this).apply {
-                            text=SimpleDateFormat("MMM d · HH:mm",Locale.getDefault()).format(Date(n.updatedAt))+
-                                "   ·   "+n.divider+"   ·   "+n.text.length+" chars"
-                            textSize=10f; setTextColor(Color.rgb(135,127,111))
-                        })
-                        list.addView(row,LinearLayout.LayoutParams(-1,dp(62)).apply { bottomMargin=dp(6) })
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18),dp(8),dp(18),dp(12))
+        }
+        val search = EditText(this).apply {
+            hint = "Search your writing"
+            setSingleLine(true)
+            textSize = 14f
+            typeface = Typeface.create("serif",Typeface.NORMAL)
+            setTextColor(Color.rgb(57,54,47))
+            setHintTextColor(Color.rgb(151,143,128))
+            background = rounded(Color.rgb(250,248,242),Color.rgb(226,221,210))
+            setPadding(dp(14),0,dp(14),0)
+        }
+        val tabsScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        tabsScroll.addView(tabs)
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val listScroll = ScrollView(this)
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0,dp(5),0,dp(8))
+        }
+        listScroll.addView(list)
+
+        fun renderTabs() {
+            tabs.removeAllViews()
+            val allFilters = listOf("All") + dividers
+            allFilters.forEach { name ->
+                val selected = if(name == "All") currentDividerFilter.isEmpty()
+                    else currentDividerFilter == name
+                val tab = TextView(this).apply {
+                    text = name
+                    textSize = 11f
+                    gravity = Gravity.CENTER
+                    setPadding(dp(13),0,dp(13),0)
+                    setTextColor(if(selected) Color.rgb(248,246,239) else Color.rgb(93,88,77))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(16).toFloat()
+                        setColor(if(selected) Color.rgb(91,101,88) else Color.rgb(242,239,230))
+                        setStroke(dp(1),if(selected) Color.rgb(91,101,88) else Color.rgb(225,220,209))
+                    }
+                    setOnClickListener {
+                        currentDividerFilter = if(name == "All") "" else name
+                        renderTabs()
+                        renderList(search.text.toString())
                     }
                 }
+                tabs.addView(tab,LinearLayout.LayoutParams(-2,dp(34)).apply {
+                    rightMargin = dp(6)
+                })
+            }
         }
-        currentDividerFilter = currentDividerFilter
-        render("")
-        search.addTextChangedListener(watcher { render(it) })
-        boxDialog=AlertDialog.Builder(this).setTitle("Box  /  Your writing").setView(panel)
-            .setNegativeButton("Done",null).create()
-        boxDialog?.show()
+        fun renderList(query:String) {
+            list.removeAllViews()
+            val filtered = notes.filter {
+                it.deletedAt == 0L &&
+                    (it.text.contains(query,true) || it.divider.contains(query,true)) &&
+                    (currentDividerFilter.isEmpty() || it.divider == currentDividerFilter)
+            }.sortedByDescending { it.updatedAt }
+            if (filtered.isEmpty()) {
+                list.addView(TextView(this).apply {
+                    text = if(query.isBlank()) "Your next letter starts here." else "No letters found."
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.rgb(130,122,108))
+                    setPadding(dp(12),dp(35),dp(12),dp(35))
+                })
+                return
+            }
+            filtered.groupBy {
+                SimpleDateFormat("MMMM yyyy",Locale.getDefault()).format(Date(it.updatedAt))
+            }.forEach { (month,items) ->
+                list.addView(section(month.uppercase(Locale.getDefault())).apply {
+                    setPadding(dp(2),dp(17),0,dp(8))
+                })
+                items.forEach { note ->
+                    val card = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(15),dp(11),dp(15),dp(11))
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            cornerRadius = dp(15).toFloat()
+                            setColor(Color.rgb(250,248,242))
+                            setStroke(dp(1),Color.rgb(229,224,213))
+                        }
+                        setOnClickListener {
+                            currentDividerFilter = ""
+                            openNote(note)
+                            boxDialog?.dismiss()
+                        }
+                    }
+                    val title = TextView(this).apply {
+                        text = noteTitle(note)
+                        textSize = 16f
+                        typeface = Typeface.create("serif",Typeface.BOLD)
+                        setTextColor(Color.rgb(55,52,45))
+                        maxLines = 1
+                    }
+                    val excerpt = TextView(this).apply {
+                        text = note.text.lineSequence().drop(1).firstOrNull { it.isNotBlank() }
+                            ?: note.text.take(72).ifBlank { "A blank page, waiting." }
+                        textSize = 11f
+                        setTextColor(Color.rgb(132,124,109))
+                        maxLines = 1
+                    }
+                    val detail = TextView(this).apply {
+                        text = SimpleDateFormat("MMM d  ·  HH:mm",Locale.getDefault()).format(Date(note.updatedAt)) +
+                            "     •     " + note.divider + "     •     " + note.text.length + " chars"
+                        textSize = 9f
+                        setTextColor(Color.rgb(155,146,130))
+                    }
+                    card.addView(title)
+                    card.addView(excerpt,LinearLayout.LayoutParams(-1,dp(24)))
+                    card.addView(detail)
+                    list.addView(card,LinearLayout.LayoutParams(-1,-2).apply {
+                        bottomMargin = dp(8)
+                    })
+                }
+            }
+        }
+
+        actions.addView(pill("+ New letter") {
+            createNote()
+            boxDialog?.dismiss()
+            editor.requestFocus()
+            editor.postDelayed({ toggleKeyboard() },140L)
+        },LinearLayout.LayoutParams(0,dp(39),1f))
+        actions.addView(space(7))
+        actions.addView(pill("Dividers") {
+            boxDialog?.dismiss()
+            showDividers()
+        },LinearLayout.LayoutParams(0,dp(39),1f))
+        actions.addView(space(7))
+        actions.addView(pill("Trash") {
+            boxDialog?.dismiss()
+            showTrash()
+        },LinearLayout.LayoutParams(0,dp(39),1f))
+
+        panel.addView(search,LinearLayout.LayoutParams(-1,dp(46)))
+        panel.addView(tabsScroll,LinearLayout.LayoutParams(-1,dp(48)))
+        panel.addView(actions,LinearLayout.LayoutParams(-1,dp(45)))
+        panel.addView(listScroll,LinearLayout.LayoutParams(-1,0,1f))
+        search.addTextChangedListener(watcher { renderList(it) })
+        renderTabs()
+        renderList("")
+
+        boxDialog = showBottomSheet("Box",panel,.91f)
     }
+
+
 
     private fun showDividers() {
         AlertDialog.Builder(this).setTitle("File dividers").setItems(dividers.toTypedArray()) { _,i ->
@@ -742,12 +932,22 @@ class MainActivity : Activity() {
     }
 
     private fun showStudio() {
-        val items=arrayOf("Paper & page layout","Ribbon & imperfect ink","Capsule & rail","Lamp & night writing","Sound & typing","Marks & charms","Backup & restore","Find a setting")
-        AlertDialog.Builder(this).setTitle("Studio").setItems(items) { _,i ->
-            when(i) { 0->showPaperStudio(); 1->showRibbonStudio(); 2->showCapsuleStudio(); 3->showLampStudio()
-                4->showSoundStudio(); 5->showDecorStudio(); 6->showBackupMenu(); 7->showSettingsSearch() }
-        }.setNegativeButton("Done",null).show()
+        val p = studioPanel()
+        p.addView(section("MAKE THE PAGE YOURS"))
+        p.addView(choiceRow("Paper & page layout",false) { showPaperStudio() })
+        p.addView(choiceRow("Ribbon & imperfect ink",false) { showRibbonStudio() })
+        p.addView(choiceRow("Capsule & rail",false) { showCapsuleStudio() })
+        p.addView(choiceRow("Lamp & night writing",false) { showLampStudio() })
+        p.addView(choiceRow("Sound & touch",false) { showSoundStudio() })
+        p.addView(choiceRow("Marks, flowers & charms",false) { showDecorStudio() })
+        p.addView(section("YOUR LETTERS"))
+        p.addView(choiceRow("Backup & restore",false) { showBackupMenu() })
+        p.addView(choiceRow("Find a setting",false) { showSettingsSearch() })
+        p.addView(choiceRow("File this letter",false) { fileCurrentNote() })
+        p.addView(choiceRow("Letter actions",false) { showNoteActions() })
+        showPanel("Studio",p)
     }
+
     private fun studioPanel()=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(4),dp(16),dp(8)) }
     private fun choiceRow(text:String,selected:Boolean,action:()->Unit)=TextView(this).apply {
         this.text=(if(selected) "✓   " else "○   ")+text; textSize=13f; gravity=Gravity.CENTER_VERTICAL
@@ -774,9 +974,82 @@ class MainActivity : Activity() {
         })
     }
     private fun showPanel(title:String,panel:LinearLayout) {
-        val sc=ScrollView(this); sc.addView(panel)
-        AlertDialog.Builder(this).setTitle(title).setView(sc).setNegativeButton("Done",null).show()
+        val scroller = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setPadding(0,0,0,dp(18))
+        }
+        scroller.addView(panel)
+        showBottomSheet(title,scroller,.88f)
     }
+
+    private fun showBottomSheet(
+        title:String,
+        body:View,
+        heightFraction:Float
+    ):android.app.Dialog {
+        val dialog = android.app.Dialog(this)
+        val surface = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18),dp(8),dp(18),dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadii = floatArrayOf(
+                    dp(27).toFloat(),dp(27).toFloat(),dp(27).toFloat(),dp(27).toFloat(),
+                    0f,0f,0f,0f
+                )
+                setColor(Color.rgb(247,244,235))
+                setStroke(dp(1),Color.rgb(230,224,210))
+            }
+            elevation = dp(12).toFloat()
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(3),dp(6),dp(2),dp(9))
+        }
+        val heading = TextView(this).apply {
+            text = title
+            textSize = 22f
+            typeface = Typeface.create("serif",Typeface.BOLD)
+            setTextColor(Color.rgb(49,47,41))
+        }
+        header.addView(heading,LinearLayout.LayoutParams(0,dp(48),1f))
+        val done = TextView(this).apply {
+            text = "Done"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(77,87,74))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(17).toFloat()
+                setColor(Color.rgb(235,232,221))
+                setStroke(dp(1),Color.rgb(221,216,203))
+            }
+            setPadding(dp(15),0,dp(15),0)
+            setOnClickListener { dialog.dismiss() }
+        }
+        header.addView(done,LinearLayout.LayoutParams(-2,dp(34)))
+        surface.addView(header,LinearLayout.LayoutParams(-1,dp(57)))
+        surface.addView(body,LinearLayout.LayoutParams(-1,0,1f))
+        dialog.setContentView(surface)
+        dialog.setOnShowListener {
+            dialog.window?.apply {
+                setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+                setDimAmount(.42f)
+                addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                setLayout(-1,(resources.displayMetrics.heightPixels*heightFraction).toInt())
+                setGravity(Gravity.BOTTOM)
+            }
+        }
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            setDimAmount(.42f)
+            setLayout(-1,(resources.displayMetrics.heightPixels*heightFraction).toInt())
+            setGravity(Gravity.BOTTOM)
+        }
+        return dialog
+    }
+
     private fun showPaperStudio() {
         val p=studioPanel()
         p.addView(section("PAPER COLLECTION"))
@@ -874,39 +1147,70 @@ class MainActivity : Activity() {
 
     private fun applyAppearance() {
         if(!::root.isInitialized || !::editor.isInitialized) return
-        val paper=papers[selectedPaper]
-        val base=Color.rgb(37,38,41)
-        root.setBackgroundColor(base)
-        stage.setBackgroundColor(base)
-        paperView.paperColor=paper.color; paperView.accentColor=paper.accent
-        paperView.curved=curvedPaper; paperView.cornerRadiusDp=paperCurve
-        paperView.ruled=ruledPaper; paperView.embossed=embossedMark
-        paperView.lampOn=lampOn; paperView.lampWarmth=lampWarmth; paperView.lampIntensity=lampIntensity
-        paperView.spotlightX=railView.progress
-        railView.capsuleWidth=railCapsuleWidth
-        railView.capsuleHeight=railCapsuleHeight
-        railView.railThickness=railThickness
-        val ink=overrideInk ?: inkColors[selectedInk]
-        paperView.inkColor=ink
+        val paper = papers[selectedPaper]
+        val desk = Color.rgb(35,36,38)
+        root.setBackgroundColor(desk)
+        stage.setBackgroundColor(desk)
+        paperView.paperColor = paper.color
+        paperView.accentColor = paper.accent
+        paperView.curved = curvedPaper
+        paperView.cornerRadiusDp = paperCurve
+        paperView.ruled = ruledPaper
+        paperView.embossed = embossedMark
+        paperView.lampOn = lampOn
+        paperView.lampWarmth = lampWarmth
+        paperView.lampIntensity = lampIntensity
+        val ink = overrideInk ?: inkColors[selectedInk]
+        paperView.inkColor = ink
         editor.setTextColor(darken(ink,inkDarkness))
-        editor.textSize=fontSize.toFloat()
-        editor.setPadding(dp(marginSize),dp(30),dp(marginSize),dp(145))
-        railView.capsuleColor=capsuleColors[selectedCapsule]
-        railView.railColor=railColors[selectedRail]; railView.lampOn=lampOn; railView.charm=showCharm
-        paperView.invalidate(); railView.invalidate()
-        window.statusBarColor=base; window.navigationBarColor=base
-        window.decorView.systemUiVisibility=0
-        applyRailTranslation()
+        editor.textSize = fontSize.toFloat()
+        editor.typeface = Typeface.create("monospace",Typeface.NORMAL)
+        editor.setLineSpacing(dp(4).toFloat(),1.06f)
+        editor.setPadding(dp(marginSize),dp(36),dp(marginSize),editor.paddingBottom)
+        railView.capsuleWidth = railCapsuleWidth
+        railView.capsuleHeight = railCapsuleHeight
+        railView.railThickness = railThickness
+        railView.capsuleColor = capsuleColors[selectedCapsule]
+        railView.railColor = railColors[selectedRail]
+        railView.lampOn = lampOn
+        railView.charm = showCharm
+        paperView.invalidate()
+        railView.invalidate()
+        window.statusBarColor = desk
+        window.navigationBarColor = desk
+        window.decorView.systemUiVisibility = 0
+        positionMachineAndEditor()
         persistSettings()
     }
+
     private fun darken(c:Int,v:Int)=Color.rgb((Color.red(c)*v/100f).toInt(),(Color.green(c)*v/100f).toInt(),(Color.blue(c)*v/100f).toInt())
 
     private fun applyRailTranslation() {
-        if (!::stage.isInitialized || !::railView.isInitialized || stage.height<=0) return
-        val density=resources.displayMetrics.density
-        val minOffset=-(max(0,stage.height-dp(112))/density)
-        railOffsetY=railOffsetY.coerceIn(minOffset,0f)
-        railView.translationY=railOffsetY*density
+        positionMachineAndEditor()
+    }
+
+    private fun positionMachineAndEditor() {
+        if (!::stage.isInitialized || !::railView.isInitialized ||
+            !::editor.isInitialized || stage.height <= 0) return
+        val density = resources.displayMetrics.density
+        val targetY = (stage.height*.52f + railOffsetY*density)
+            .coerceIn(dp(112).toFloat(),(stage.height-dp(94)).toFloat())
+        val top = (targetY-dp(91)).toInt()
+        val params = railView.layoutParams as? FrameLayout.LayoutParams
+        if (params != null && (params.topMargin != top || params.gravity != (Gravity.TOP or Gravity.START))) {
+            params.gravity = Gravity.TOP or Gravity.START
+            params.topMargin = top
+            params.bottomMargin = 0
+            railView.layoutParams = params
+        }
+        val bottomPadding = (stage.height-targetY+dp(47)).toInt().coerceAtLeast(dp(72))
+        if (editor.paddingBottom != bottomPadding) {
+            editor.setPadding(dp(marginSize),dp(36),dp(marginSize),bottomPadding)
+        }
+        paperView.spotlightX = railView.progress
+        paperView.spotlightY = targetY
+        paperView.invalidate()
+        railView.invalidate()
     }
 
     private fun playKey() {
