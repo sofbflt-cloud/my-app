@@ -1405,9 +1405,10 @@ class MainActivity : Activity() {
     private fun applyPhotoStamp(note:NoteRecord?) {
         photoStampView?.let { stage.removeView(it) }
         photoStampView=null
-        val source=note?.photoStampUri ?: return
+        val currentNote=note ?: return
+        val source=currentNote.photoStampUri ?: return
         if (!::stage.isInitialized || stage.width<=0 || stage.height<=0) {
-            stage.post { applyPhotoStamp(note) }
+            stage.post { applyPhotoStamp(currentNote) }
             return
         }
         try {
@@ -1438,8 +1439,8 @@ class MainActivity : Activity() {
             val stampWidth=dp(96)
             val stampHeight=dp(112)
             val params=FrameLayout.LayoutParams(stampWidth,stampHeight).apply {
-                leftMargin=(note.stampX*stage.width).toInt()-stampWidth/2
-                topMargin=(note.stampY*stage.height).toInt()-stampHeight/2
+                leftMargin=(currentNote.stampX*stage.width).toInt()-stampWidth/2
+                topMargin=(currentNote.stampY*stage.height).toInt()-stampHeight/2
                 leftMargin=leftMargin.coerceIn(dp(10),max(dp(10),stage.width-stampWidth-dp(10)))
                 topMargin=topMargin.coerceIn(dp(90),max(dp(90),stage.height-stampHeight-dp(12)))
             }
@@ -1466,8 +1467,8 @@ class MainActivity : Activity() {
                         true
                     }
                     android.view.MotionEvent.ACTION_UP -> {
-                        note.stampX=((view.x+view.width/2f)/stage.width).coerceIn(.08f,.92f)
-                        note.stampY=((view.y+view.height/2f)/stage.height).coerceIn(.12f,.86f)
+                        currentNote.stampX=((view.x+view.width/2f)/stage.width).coerceIn(.08f,.92f)
+                        currentNote.stampY=((view.y+view.height/2f)/stage.height).coerceIn(.12f,.86f)
                         persistNotes()
                         view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                         true
