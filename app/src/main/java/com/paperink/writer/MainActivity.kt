@@ -427,8 +427,13 @@ class MainActivity : Activity() {
                         if(soundOn) {
                             val typed=s?.getOrNull((start+count-1).coerceAtLeast(start))
                             if(typed=='\n') soundEngine?.playReturn(selectedSoundProfile,bellEnabled)
+                            else if(typed==' ') soundEngine?.playSpace()
                             else soundEngine?.playKey(selectedSoundProfile)
                         }
+                    }
+                    if(before>0 && count==0) {
+                        performKeyHaptic()
+                        if(soundOn) soundEngine?.playDelete(selectedSoundProfile)
                     }
                 }
             }
@@ -1739,6 +1744,12 @@ class MainActivity : Activity() {
                 soundEngine?.playKey(selectedSoundProfile,.9f)
             })
         }
+        p.addView(choiceRow("Test spacebar",false) {
+            soundEngine?.playSpace(.75f)
+        })
+        p.addView(choiceRow("Test backspace",false) {
+            soundEngine?.playDelete(selectedSoundProfile)
+        })
         p.addView(choiceRow("Test return and bell",false) {
             soundEngine?.playReturn(selectedSoundProfile,bellEnabled)
         })
