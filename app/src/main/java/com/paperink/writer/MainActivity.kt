@@ -477,7 +477,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun updateCounter(count:Int) { if (::counter.isInitialized) counter.text="$count  /  3 000" }
+    private fun updateCounter(count:Int) { if (::counter.isInitialized) counter.text="$count / 8 000" }
     private fun rounded(fill:Int,stroke:Int)=android.graphics.drawable.GradientDrawable().apply {
         cornerRadius=dp(12).toFloat(); setColor(fill); setStroke(dp(1),stroke)
     }
@@ -1422,7 +1422,7 @@ class MainActivity : Activity() {
             val file=File(directory,"paper-ink-"+now()+".png")
             FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
             bitmap.recycle()
-            val contentUri=FileProvider.getUriForFile(this,"\$packageName.fileprovider",file)
+            val contentUri=FileProvider.getUriForFile(this,"$packageName.fileprovider",file)
             val intent=Intent(Intent.ACTION_SEND).apply {
                 type="image/png"
                 putExtra(Intent.EXTRA_STREAM,contentUri)
@@ -2255,7 +2255,7 @@ private class TypewriterView(context:Context):View(context) {
         canvas.save()
         canvas.rotate(hammerAngle,x,top-dp(2).toFloat())
         paint.color=Color.rgb(42,45,44)
-        canvas.drawRoundRect(RectF(x-dp(2.5f),top-dp(17),x+dp(2.5f),top),dp(2).toFloat(),dp(2).toFloat(),paint)
+        canvas.drawRoundRect(RectF(x-(2.5f*resources.displayMetrics.density).toInt(),top-dp(17),x+(2.5f*resources.displayMetrics.density).toInt(),top),dp(2).toFloat(),dp(2).toFloat(),paint)
         paint.shader=LinearGradient(x-dp(10),top-dp(20),x+dp(10),top-dp(14),
             intArrayOf(Color.rgb(45,47,47),Color.rgb(184,180,164),Color.rgb(59,61,59)),
             null,Shader.TileMode.CLAMP)
