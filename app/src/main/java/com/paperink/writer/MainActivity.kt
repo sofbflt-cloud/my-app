@@ -157,7 +157,6 @@ class MainActivity : Activity() {
     private var bellEnabled = true
     private var photoStampView: ImageView? = null
     private var soundEngine: TypewriterSoundEngine? = null
-    private var railOffsetY = 0f
     private var railCapsuleWidth = 86
     private var railCapsuleHeight = 36
     private var railThickness = 6
@@ -1921,15 +1920,11 @@ class MainActivity : Activity() {
 
     private fun darken(c:Int,v:Int)=Color.rgb((Color.red(c)*v/100f).toInt(),(Color.green(c)*v/100f).toInt(),(Color.blue(c)*v/100f).toInt())
 
-    private fun applyRailTranslation() {
-        positionMachineAndEditor()
-    }
-
     private fun positionMachineAndEditor() {
         if (!::stage.isInitialized || !::railView.isInitialized ||
             !::editor.isInitialized || stage.height <= 0) return
         val density = resources.displayMetrics.density
-        val targetY = (stage.height*.52f + railOffsetY*density)
+        val targetY = (stage.height*.52f)
             .coerceIn(dp(112).toFloat(),(stage.height-dp(94)).toFloat())
         val top = (targetY-dp(91)).toInt()
         val params = railView.layoutParams as? FrameLayout.LayoutParams
