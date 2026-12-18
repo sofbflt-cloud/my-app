@@ -2625,9 +2625,12 @@ private class TypewriterView(context:Context):View(context) {
     var progress=.5f
     var capsuleColor=Color.rgb(242,239,229)
     var railColor=Color.rgb(75,79,80)
+    var capsuleStyle=0
     var lampOn=false
     var charm=true
     var charmGlyph="✦"
+    var secondCharm=false
+    var charmGlyph2="❀"
     var capsuleWidth=86
     var capsuleHeight=36
     var railThickness=6
@@ -2711,6 +2714,7 @@ private class TypewriterView(context:Context):View(context) {
         paint.color=Color.argb(105,255,255,255)
         canvas.drawRoundRect(RectF(r.left+dp(12),r.top+dp(5),r.right-dp(15),r.top+dp(10)),
             dp(4).toFloat(),dp(4).toFloat(),paint)
+        drawCapsulePattern(canvas,r,d)
 
         val leds=intArrayOf(Color.rgb(115,183,119),Color.rgb(225,174,94),Color.rgb(111,119,111))
         val ledGap=dp(12).toFloat()
@@ -2734,21 +2738,130 @@ private class TypewriterView(context:Context):View(context) {
         canvas.drawLine(x-dp(6).toFloat(),top-dp(19),x+dp(5).toFloat(),top-dp(19),paint)
         canvas.restore()
 
-        if(charm) {
-            val charmX=r.right-dp(10).toFloat()
-            val charmY=bottom+dp(18).toFloat()
-            paint.color=Color.rgb(155,128,91)
-            paint.strokeWidth=dp(1).toFloat()
-            paint.style=Paint.Style.STROKE
-            canvas.drawLine(r.right-dp(16),bottom-dp(2),charmX,charmY-dp(5),paint)
-            paint.style=Paint.Style.FILL
-            paint.color=Color.rgb(242,235,215)
-            paint.textSize=dp(16).toFloat()
-            paint.typeface=Typeface.create("serif",Typeface.BOLD)
-            paint.setShadowLayer(2f*d,0f,1f*d,Color.argb(120,0,0,0))
-            canvas.drawText(charmGlyph,charmX-dp(7),charmY+dp(5),paint)
-            paint.clearShadowLayer()
+        if(charm) drawHangingCharm(canvas,r.right-dp(10).toFloat(),bottom,charmGlyph,d,0)
+        if(secondCharm) drawHangingCharm(canvas,r.left+dp(10).toFloat(),bottom,charmGlyph2,d,1)
+    }
+
+
+    private fun drawHangingCharm(canvas:Canvas,anchorX:Float,bottom:Float,glyph:String,d:Float,side:Int) {
+        val charmY=bottom+(if(side==0) dp(18) else dp(26)).toFloat()
+        paint.color=Color.rgb(155,128,91)
+        paint.strokeWidth=dp(1).toFloat()
+        paint.style=Paint.Style.STROKE
+        val startX=if(side==0) anchorX-dp(6) else anchorX+dp(6)
+        canvas.drawLine(startX,bottom-dp(2),anchorX,charmY-dp(5),paint)
+        paint.style=Paint.Style.FILL
+        paint.color=Color.rgb(242,235,215)
+        paint.textSize=dp(if(side==0) 16 else 14).toFloat()
+        paint.typeface=Typeface.create("serif",Typeface.BOLD)
+        paint.setShadowLayer(2f*d,0f,1f*d,Color.argb(120,0,0,0))
+        canvas.drawText(glyph,anchorX-dp(7),charmY+dp(5),paint)
+        paint.clearShadowLayer()
+    }
+
+    private fun drawCapsulePattern(canvas:Canvas,r:RectF,d:Float) {
+        val clip=Path().apply {
+            addRoundRect(r,capsuleWidth*d*.48f,capsuleHeight*d*.48f,Path.Direction.CW)
         }
+        canvas.save()
+        canvas.clipPath(clip)
+        val light=Color.argb(78,255,255,255)
+        val dark=Color.argb(58,32,35,34)
+        paint.style=Paint.Style.STROKE
+        paint.strokeWidth=1.15f*d
+        paint.strokeCap=Paint.Cap.ROUND
+        val centerY=r.centerY()
+        when(capsuleStyle.coerceIn(0,20)) {
+            0 -> {
+                paint.color=light
+                canvas.drawLine(r.left+dp(18),r.bottom-dp(7),r.right-dp(18),r.bottom-dp(7),paint)
+            }
+            1,11 -> {
+                paint.color=if(capsuleStyle==1) light else dark
+                for(i in 0..8) {
+                    val x=r.left+dp(11)+i*dp(8).toFloat()
+                    canvas.drawArc(RectF(x-dp(10),r.top+dp(3),x+dp(10),r.bottom-dp(3)),
+                        205f,130f,false,paint)
+                }
+            }
+            2,6,10 -> {
+                for(i in 0..4) {
+                    val x=r.left+dp(18)+i*dp(12).toFloat()
+                    val y=centerY+(if(i%2==0) -1 else 1)*dp(4)
+                    paint.color=if(i%2==0) light else dark
+                    canvas.save()
+                    canvas.rotate(if(i%2==0) -24f else 24f,x,y)
+                    canvas.drawOval(RectF(x-dp(3),y-dp(7),x+dp(3),y+dp(7)),paint)
+                    canvas.restore()
+                }
+            }
+            3,7,15 -> {
+                paint.color=light
+                for(i in 0..4) {
+                    val x=r.left+dp(18)+i*dp(12).toFloat()
+                    val y=centerY
+                    for(petal in 0..3) {
+                        val angle=petal*Math.PI/2.0
+                        canvas.drawCircle(
+                            x+(kotlin.math.cos(angle)*dp(3)).toFloat(),
+                            y+(kotlin.math.sin(angle)*dp(3)).toFloat(),
+                            2f*d,paint
+                        )
+                    }
+                    canvas.drawCircle(x,y,1.2f*d,paint)
+                }
+            }
+            4,12 -> {
+                paint.color=if(capsuleStyle==4) dark else light
+                for(i in -2..7) {
+                    val x=r.left+i*dp(10).toFloat()
+                    canvas.drawLine(x,r.top+dp(4),x+dp(18),r.bottom-dp(4),paint)
+                }
+            }
+            5,14 -> {
+                paint.color=light
+                for(i in 0..13) {
+                    val x=r.left+dp(7)+((i*17)%max(1,(r.width()-dp(14)).toInt())).toFloat()
+                    val y=r.top+dp(5)+((i*11)%max(1,(r.height()-dp(10)).toInt())).toFloat()
+                    canvas.drawCircle(x,y,if(i%4==0) 1.7f*d else .9f*d,paint)
+                }
+            }
+            8 -> {
+                paint.color=light
+                canvas.drawCircle(r.centerX(),centerY,dp(10).toFloat(),paint)
+                canvas.drawCircle(r.centerX(),centerY,dp(6).toFloat(),paint)
+                for(i in 0..7) {
+                    val angle=i*Math.PI/4.0
+                    val x=r.centerX()+(kotlin.math.cos(angle)*dp(8)).toFloat()
+                    val y=centerY+(kotlin.math.sin(angle)*dp(8)).toFloat()
+                    canvas.drawLine(r.centerX(),centerY,x,y,paint)
+                }
+            }
+            9,13 -> {
+                paint.color=light
+                canvas.drawArc(RectF(r.left+dp(15),r.top+dp(7),r.right-dp(15),r.bottom-dp(4)),
+                    195f,150f,false,paint)
+                canvas.drawLine(r.centerX(),r.top+dp(8),r.centerX(),r.bottom-dp(7),paint)
+            }
+            16,17,18,19,20 -> {
+                paint.color=light
+                canvas.drawLine(r.left+dp(8),r.top+dp(8),r.right-dp(8),r.top+dp(8),paint)
+                canvas.drawLine(r.left+dp(8),r.bottom-dp(8),r.right-dp(8),r.bottom-dp(8),paint)
+                for(i in 0..4) {
+                    val x=r.left+dp(15)+i*dp(12).toFloat()
+                    val motif=Path().apply {
+                        moveTo(x,centerY-dp(6))
+                        lineTo(x+dp(4),centerY)
+                        lineTo(x,centerY+dp(6))
+                        lineTo(x-dp(4),centerY)
+                        close()
+                    }
+                    canvas.drawPath(motif,paint)
+                }
+            }
+        }
+        paint.style=Paint.Style.FILL
+        canvas.restore()
     }
 
     private fun lighten(c:Int,v:Float)=Color.rgb(
