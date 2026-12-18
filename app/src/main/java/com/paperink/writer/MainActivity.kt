@@ -220,7 +220,11 @@ class MainActivity : Activity() {
         paperView = PaperView(this)
         stage.addView(paperView,FrameLayout.LayoutParams(-1,-1))
 
-        editor = EditText(this).apply {
+        editor = CaretEditText(this) {
+            // Selection can change through keyboard navigation, paste, accessibility,
+            // or programmatic edits; keep the carriage and spotlight in sync for all.
+            if (::stage.isInitialized) stage.post { positionMachineAndEditor() }
+        }.apply {
             textSize = fontSize.toFloat()
             typeface = Typeface.create("monospace",Typeface.NORMAL)
             letterSpacing = .012f
@@ -2086,15 +2090,23 @@ class MainActivity : Activity() {
                 val paper=papers[selectedPaper].color
                 canvas.drawColor(if(lampOn) Color.BLACK else Color.rgb(35,36,38))
                 val pageRect=RectF(26f,24f,(pageWidth-26).toFloat(),(pageHeight-24).toFloat())
+                val pagePath=Path().apply {
+                    moveTo(pageRect.left,pageRect.top)
+                    lineTo(pageRect.right,pageRect.top)
+                    lineTo(pageRect.right,pageRect.bottom-40f)
+                    quadTo(pageRect.right,pageRect.bottom,pageRect.right-40f,pageRect.bottom)
+                    lineTo(pageRect.left+40f,pageRect.bottom)
+                    quadTo(pageRect.left,pageRect.bottom,pageRect.left,pageRect.bottom-40f)
+                    close()
+                }
                 val pagePaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color=paper
                     setShadowLayer(18f,0f,8f,Color.argb(100,0,0,0))
                 }
-                canvas.drawRoundRect(pageRect,40f,40f,pagePaint)
+                canvas.drawPath(pagePath,pagePaint)
                 pagePaint.clearShadowLayer()
                 canvas.save()
-                val clip=Path().apply { addRoundRect(pageRect,40f,40f,Path.Direction.CW) }
-                canvas.clipPath(clip)
+                canvas.clipPath(pagePath)
                 pagePaint.shader=LinearGradient(0f,24f,0f,pageHeight.toFloat(),
                     lightenPaper(paper,.055f),paper,Shader.TileMode.CLAMP)
                 canvas.drawRect(pageRect,pagePaint)
@@ -3107,6 +3119,16 @@ private class IconToolButton(
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
 }
 
+private class CaretEditText(
+    context: Context,
+    private val onCaretChanged: () -> Unit
+): EditText(context) {
+    override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+        super.onSelectionChanged(selStart, selEnd)
+        onCaretChanged()
+    }
+}
+
 private class PaperView(context:Context):View(context) {
     var paperColor=Color.rgb(247,244,236)
     var deskColor=Color.rgb(32,33,34)
@@ -3188,7 +3210,9 @@ private class PaperView(context:Context):View(context) {
         val top=dp(3).toFloat()
         val bottom=h-dp(3).toFloat()
         // Straight upper edge; only the side walls flex gently around the moving carriage.
-        val topRadius=dp(5).toFloat()
+        // The reference page has a crisp, uninterrupted upper edge. Only the lower
+        // corners retain a subtle radius so the sheet still reads as tactile paper.
+        val topRadius=0f
         val bottomRadius=dp(if(curved) cornerRadiusDp.coerceIn(12,22) else 6).toFloat()
         val carriageY=(if(spotlightY>0f) spotlightY else top+h*.52f)
             .coerceIn(top+dp(82),bottom-dp(82))
