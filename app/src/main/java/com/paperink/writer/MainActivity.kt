@@ -109,8 +109,6 @@ class MainActivity : Activity() {
     private var pendingDeletedText = ""
     private var pendingDeleteStart = 0
     private var correctionCrossOut = false
-    private var lastSoundAt = 0L
-    private var tone: ToneGenerator? = null
     private var currentDividerFilter = ""
     private var pdfSizeIndex = 0
     private var overrideInk: Int? = null
@@ -1367,7 +1365,7 @@ class MainActivity : Activity() {
             val bitmap=Bitmap.createBitmap(stage.width,stage.height,Bitmap.Config.ARGB_8888)
             stage.draw(Canvas(bitmap))
             val directory=File(cacheDir,"shared-pages").apply { mkdirs() }
-            val file=File(directory,"paper-ink-\${now()}.png")
+            val file=File(directory,"paper-ink-"+now()+".png")
             FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
             bitmap.recycle()
             val contentUri=FileProvider.getUriForFile(this,"\$packageName.fileprovider",file)
