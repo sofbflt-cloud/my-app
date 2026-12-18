@@ -407,6 +407,7 @@ class MainActivity : Activity() {
                     paperView.spotlightX=railView.progress
                     paperView.invalidate()
                     railView.invalidate()
+                    if(count>0) applyInkCharacterStyles(editor.text,start,start+count)
                     if(count>0) {
                         railView.strike()
                         performKeyHaptic()
@@ -418,9 +419,7 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            override fun afterTextChanged(s:Editable?) {
-                if(!restoringText) applyInkCharacterStyles(s)
-            }
+            override fun afterTextChanged(s:Editable?) = Unit
         })
 
         stage.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
@@ -478,15 +477,22 @@ class MainActivity : Activity() {
         this.text=text; textSize=11f; letterSpacing=.12f; typeface=Typeface.DEFAULT_BOLD
         setTextColor(Color.rgb(118,109,91)); setPadding(0,dp(12),0,dp(5))
     }
-    private fun applyInkCharacterStyles(editable:Editable?) {
-        if (editable == null || editable.isEmpty()) return
-        val oldSpans=editable.getSpans(0,editable.length,android.text.style.ForegroundColorSpan::class.java)
+    private fun applyInkCharacterStyles(
+        editable:Editable?,
+        rangeStart:Int=0,
+        rangeEnd:Int=editable?.length ?: 0
+    ) {
+        if(editable==null || editable.isEmpty()) return
+        val start=rangeStart.coerceIn(0,editable.length)
+        val end=rangeEnd.coerceIn(start,editable.length)
+        if(start>=end) return
+        val oldSpans=editable.getSpans(start,end,android.text.style.ForegroundColorSpan::class.java)
         oldSpans.forEach { editable.removeSpan(it) }
         val base=darken(overrideInk ?: inkColors[selectedInk],inkDarkness)
         val red=Color.red(base)
         val green=Color.green(base)
         val blue=Color.blue(base)
-        for(index in 0 until editable.length) {
+        for(index in start until end) {
             val character=editable[index]
             if(character.isWhitespace() || character=='\u0336') continue
             val variation=((index*37 + character.code*13)%9)-4
