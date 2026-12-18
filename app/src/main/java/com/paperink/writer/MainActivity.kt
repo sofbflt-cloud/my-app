@@ -97,6 +97,9 @@ class MainActivity : Activity() {
     private var embossedMark = false
     private var showCharm = true
     private var restoringText = false
+    private var pendingDeletedText = ""
+    private var pendingDeleteStart = 0
+    private var correctionCrossOut = false
     private var lastSoundAt = 0L
     private var tone: ToneGenerator? = null
     private var currentDividerFilter = ""
@@ -209,9 +212,25 @@ class MainActivity : Activity() {
         root.addView(barScroll,LinearLayout.LayoutParams(-1,dp(58)))
 
         editor.addTextChangedListener(object: TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?,start:Int,count:Int,after:Int) = Unit
+            override fun beforeTextChanged(s: CharSequence?,start:Int,count:Int,after:Int) {
+                pendingDeletedText = if (correctionCrossOut && count > 0 && after == 0) s?.subSequence(start,start+count)?.toString().orEmpty() else ""
+                pendingDeleteStart = start
+            }
             override fun onTextChanged(s: CharSequence?,start:Int,before:Int,count:Int) {
                 if (!restoringText) {
+                    if (pendingDeletedText.isNotEmpty() && before > 0 && count == 0) {
+                        val marked = pendingDeletedText.map { ch -> if (ch.isWhitespace()) ch.toString() else ch.toString() + "\u0336" }.joinToString("")
+                        val insertionPoint = pendingDeleteStart
+                        pendingDeletedText = ""
+                        restoringText = true
+                        editor.text?.insert(insertionPoint.coerceIn(0, editor.length()), marked)
+                        restoringText = false
+                        val revised = editor.text.toString()
+                        saveActive(revised)
+                        updateCounter(revised.length)
+                        railView.invalidate()
+                        return
+                    }
                     saveActive(s?.toString().orEmpty())
                     updateCounter(s?.length ?: 0)
                     val layout = editor.layout
@@ -292,6 +311,7 @@ class MainActivity : Activity() {
         lampWarmth=prefs.getInt("warmth",72).coerceIn(0,100)
         lampIntensity=prefs.getInt("intensity",62).coerceIn(0,100)
         soundOn=prefs.getBoolean("sound",true)
+        correctionCrossOut=prefs.getBoolean("crossOut",false)
         curvedPaper=prefs.getBoolean("curved",false)
         ruledPaper=prefs.getBoolean("ruled",false)
         embossedMark=prefs.getBoolean("embossed",false)
@@ -304,7 +324,7 @@ class MainActivity : Activity() {
             .putInt("fontSize",fontSize).putInt("margin",marginSize).putBoolean("lampOn",lampOn)
             .putInt("warmth",lampWarmth).putInt("intensity",lampIntensity).putBoolean("sound",soundOn)
             .putBoolean("curved",curvedPaper).putBoolean("ruled",ruledPaper)
-            .putBoolean("embossed",embossedMark).putBoolean("charm",showCharm)
+            .putBoolean("embossed",embossedMark).putBoolean("charm",showCharm).putBoolean("crossOut",correctionCrossOut)
         if (overrideInk!=null) e.putInt("customInk",overrideInk!!) else e.remove("customInk")
         e.apply()
     }
@@ -524,6 +544,10 @@ class MainActivity : Activity() {
         val p=studioPanel()
         p.addView(toggleRow("Mechanical key sounds",soundOn) { soundOn=it; persistSettings() })
         p.addView(label("Soft key sounds accompany your typing. System volume still applies.",12f,Color.GRAY))
+        p.addView(section("CORRECTIONS"))
+        p.addView(toggleRow("Cross out deleted letters instead of erasing",correctionCrossOut) {
+            correctionCrossOut=it; pendingDeletedText=""; persistSettings()
+        })
         showPanel("Sound & typing",p)
     }
     private fun showDecorStudio() {
@@ -612,6 +636,11 @@ class MainActivity : Activity() {
                     val backup=JSONObject().apply {
                         put("format","paper-ink-backup-v1"); put("exportedAt",now())
                         put("dividers",JSONArray(dividers))
+                        val savedSettings=JSONObject()
+                        prefs.all.forEach { (key,value) ->
+                            if(key!="notes_json" && key!="dividers_json" && value!=null) savedSettings.put(key,value)
+                        }
+                        put("settings",savedSettings)
                         val a=JSONArray()
                         notes.forEach { n -> a.put(JSONObject().apply {
                             put("id",n.id); put("text",n.text); put("createdAt",n.createdAt)
@@ -634,7 +663,24 @@ class MainActivity : Activity() {
                     notes.addAll(imported.filter { !existing.contains(it.id) })
                     val d=obj.optJSONArray("dividers")
                     if(d!=null) for(i in 0 until d.length()) { val name=d.optString(i); if(name.isNotBlank() && !dividers.contains(name)) dividers.add(name) }
-                    persistNotes(); toast("Restored "+imported.size+" notes")
+                    persistNotes()
+                    val savedSettings=obj.optJSONObject("settings")
+                    if(savedSettings!=null) {
+                        val edit=prefs.edit()
+                        val keys=savedSettings.keys()
+                        while(keys.hasNext()) {
+                            val key=keys.next()
+                            when(val value=savedSettings.get(key)) {
+                                is Boolean -> edit.putBoolean(key,value)
+                                is Number -> edit.putInt(key,value.toInt())
+                                is String -> edit.putString(key,value)
+                            }
+                        }
+                        edit.apply()
+                        loadSettings()
+                        applyAppearance()
+                    }
+                    toast("Restored "+imported.size+" notes")
                 }
                 reqTextOut -> contentResolver.openOutputStream(uri)?.use {
                     it.write(editor.text.toString().toByteArray(Charsets.UTF_8)); toast("Letter exported")
@@ -654,8 +700,18 @@ class MainActivity : Activity() {
         val layout=StaticLayout.Builder.obtain(content,0,content.length,paint,495)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
             .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_RTL).setIncludePad(true).build()
-        page.canvas.save(); page.canvas.translate(50f,58f); layout.draw(page.canvas); page.canvas.restore()
+        val printableHeight=730
+        val pageCount=max(1,(layout.height+printableHeight-1)/printableHeight)
         pdf.finishPage(page)
+        for(pageNumber in 1 until pageCount) {
+            val next=pdf.startPage(PdfDocument.PageInfo.Builder(595,842,pageNumber+1).create())
+            next.canvas.drawColor(papers[selectedPaper].color)
+            next.canvas.save()
+            next.canvas.translate(50f,58f-(pageNumber*printableHeight))
+            layout.draw(next.canvas)
+            next.canvas.restore()
+            pdf.finishPage(next)
+        }
         contentResolver.openOutputStream(uri)?.use { pdf.writeTo(it) }
         pdf.close(); toast("PDF exported")
     }
