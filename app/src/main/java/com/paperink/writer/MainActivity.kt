@@ -2352,57 +2352,154 @@ class MainActivity : Activity() {
     private fun exportPdf(uri:Uri) {
         val pageWidth=when(pdfSizeIndex) { 1 -> 612; 2 -> 420; else -> 595 }
         val pageHeight=when(pdfSizeIndex) { 1 -> 792; 2 -> 595; else -> 842 }
-        val margin=if(pdfSizeIndex==2) 35 else 50
-        val header=66
-        val footer=46
+        val margin=if(marginSize<28) 38 else 52
+        val header=82
+        val footer=48
         val printableHeight=pageHeight-margin*2-header-footer
         val content=editor.text.toString()
         if(content.isBlank()) {
             toast("Write something first")
             return
         }
-        val ink=darken(overrideInk ?: inkColors[selectedInk],inkDarkness)
+
+        val richContent:CharSequence=editor.text
         val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color=ink
-            textSize=15f
+            color=darken(overrideInk ?: inkColors[selectedInk],inkDarkness)
+            textSize=(fontSize*.78f).coerceAtLeast(10f)
             typeface=Typeface.create("monospace",Typeface.NORMAL)
         }
-        val layout=StaticLayout.Builder.obtain(content,0,content.length,paint,pageWidth-margin*2)
+        val layout=StaticLayout.Builder.obtain(
+            richContent,0,richContent.length,paint,pageWidth-margin*2
+        )
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
             .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_RTL)
             .setIncludePad(true)
             .setLineSpacing(3f,1.04f)
             .build()
         val pageCount=max(1,(layout.height+printableHeight-1)/printableHeight)
+        val note=activeNote()
+        val photo=try {
+            note?.photoStampUri?.let { decodePhotoForExport(Uri.parse(it),850) }
+        } catch (_:Exception) { null }
         val pdf=PdfDocument()
         try {
             for(pageNumber in 0 until pageCount) {
-                val page=pdf.startPage(PdfDocument.PageInfo.Builder(pageWidth,pageHeight,pageNumber+1).create())
+                val page=pdf.startPage(
+                    PdfDocument.PageInfo.Builder(pageWidth,pageHeight,pageNumber+1).create()
+                )
                 val canvas=page.canvas
-                canvas.drawColor(papers[selectedPaper].color)
+                val paper=papers[selectedPaper].color
+                val pagePaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader=LinearGradient(
+                        0f,0f,0f,pageHeight.toFloat(),
+                        lightenPaper(paper,.055f),paper,Shader.TileMode.CLAMP
+                    )
+                }
+                canvas.drawRect(0f,0f,pageWidth.toFloat(),pageHeight.toFloat(),pagePaint)
+                pagePaint.shader=null
+
+                // Light, repeatable paper grain, without adding large image assets.
+                for(i in 0 until 110) {
+                    val x=16f+((i*73)%max(1,pageWidth-32))
+                    val y=12f+((i*191)%max(1,pageHeight-24))
+                    pagePaint.color=if(i%4==0) Color.argb(13,97,82,60) else Color.argb(6,97,82,60)
+                    canvas.drawCircle(x,y,if(i%5==0) 1.1f else .55f,pagePaint)
+                }
+
+                if(gardenEnabled) {
+                    drawPdfGarden(canvas,pageWidth,pageHeight,margin,header,footer)
+                }
+
                 val rulePaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color=Color.argb(62,Color.red(papers[selectedPaper].accent),
                         Color.green(papers[selectedPaper].accent),Color.blue(papers[selectedPaper].accent))
                     strokeWidth=.7f
                 }
+                if(ruledPaper) {
+                    var y=(margin+header+26).toFloat()
+                    val endY=(pageHeight-margin-footer).toFloat()
+                    while(y<endY) {
+                        canvas.drawLine(margin.toFloat(),y,(pageWidth-margin).toFloat(),y,rulePaint)
+                        y+=24f
+                    }
+                }
+
                 val titlePaint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color=Color.argb(185,Color.red(papers[selectedPaper].ink),
+                    color=Color.argb(210,Color.red(papers[selectedPaper].ink),
                         Color.green(papers[selectedPaper].ink),Color.blue(papers[selectedPaper].ink))
-                    textSize=11f
+                    textSize=12f
                     typeface=Typeface.create("serif",Typeface.BOLD)
                 }
                 if(pageNumber==0) {
-                    val title=activeNote()?.let { noteTitle(it) } ?: "Untitled letter"
-                    canvas.drawText(title,margin.toFloat(),(margin+16).toFloat(),titlePaint)
+                    val title=note?.let { noteTitle(it) } ?: "Untitled letter"
+                    canvas.drawText(title.take(28),margin.toFloat(),(margin+19).toFloat(),titlePaint)
+
+                    val datePaint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color=Color.argb(125,Color.red(papers[selectedPaper].ink),
+                            Color.green(papers[selectedPaper].ink),Color.blue(papers[selectedPaper].ink))
+                        textSize=8.5f
+                        typeface=Typeface.create("sans-serif",Typeface.NORMAL)
+                    }
+                    canvas.drawText(
+                        SimpleDateFormat("MMMM d, yyyy",Locale.getDefault()).format(Date(now())),
+                        margin.toFloat(),(margin+37).toFloat(),datePaint
+                    )
+
+                    if(embossedMark) {
+                        val markPaint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color=Color.argb(100,Color.red(papers[selectedPaper].accent),
+                                Color.green(papers[selectedPaper].accent),Color.blue(papers[selectedPaper].accent))
+                            textSize=25f
+                            typeface=Typeface.create("serif",Typeface.ITALIC)
+                        }
+                        canvas.drawText(paperMarkGlyphs[selectedPaperMark],
+                            pageWidth-margin-markPaint.textSize,margin+24f,markPaint)
+                    }
+
+                    if(photo!=null) {
+                        val stampWidth=if(pdfSizeIndex==2) 68f else 82f
+                        val stampHeight=stampWidth*1.12f
+                        val centerX=((note?.stampX ?: .72f)*pageWidth)
+                            .coerceIn(margin+stampWidth/2,pageWidth-margin-stampWidth/2)
+                        val centerY=((note?.stampY ?: .43f)*pageHeight)
+                            .coerceIn(margin+header+stampHeight/2,
+                                pageHeight-margin-footer-stampHeight/2)
+                        val stamp=RectF(
+                            centerX-stampWidth/2,centerY-stampHeight/2,
+                            centerX+stampWidth/2,centerY+stampHeight/2
+                        )
+                        pagePaint.color=Color.rgb(247,244,235)
+                        pagePaint.setShadowLayer(3f,0f,1.5f,Color.argb(70,0,0,0))
+                        canvas.drawRoundRect(stamp,5f,5f,pagePaint)
+                        pagePaint.clearShadowLayer()
+                        val inset=RectF(stamp.left+4,stamp.top+4,stamp.right-4,stamp.bottom-4)
+                        val saved=canvas.save()
+                        val clip=Path().apply { addRoundRect(inset,3f,3f,Path.Direction.CW) }
+                        canvas.clipPath(clip)
+                        val scale=max(inset.width()/photo.width,inset.height()/photo.height)
+                        val dw=photo.width*scale
+                        val dh=photo.height*scale
+                        canvas.drawBitmap(photo,null,RectF(
+                            inset.centerX()-dw/2,inset.centerY()-dh/2,
+                            inset.centerX()+dw/2,inset.centerY()+dh/2
+                        ),pagePaint)
+                        canvas.restoreToCount(saved)
+                    }
                 }
-                canvas.drawLine(margin.toFloat(),(margin+header).toFloat(),
-                    (pageWidth-margin).toFloat(),(margin+header).toFloat(),rulePaint)
+
+                // Keep the actual Spannable so the ribbon's per-letter colour is retained.
                 canvas.save()
-                canvas.clipRect(margin.toFloat(),(margin+header).toFloat(),
-                    (pageWidth-margin).toFloat(),(pageHeight-margin-footer).toFloat())
-                canvas.translate(margin.toFloat(),(margin+header-pageNumber*printableHeight).toFloat())
+                canvas.clipRect(
+                    margin.toFloat(),(margin+header).toFloat(),
+                    (pageWidth-margin).toFloat(),(pageHeight-margin-footer).toFloat()
+                )
+                canvas.translate(
+                    margin.toFloat(),
+                    (margin+header-pageNumber*printableHeight).toFloat()
+                )
                 layout.draw(canvas)
                 canvas.restore()
+
                 canvas.drawLine(margin.toFloat(),(pageHeight-margin-footer).toFloat(),
                     (pageWidth-margin).toFloat(),(pageHeight-margin-footer).toFloat(),rulePaint)
                 val footerPaint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -2411,7 +2508,7 @@ class MainActivity : Activity() {
                     textSize=9f
                     typeface=Typeface.create("sans-serif",Typeface.NORMAL)
                 }
-                val pageLabel="${pageNumber+1} / $pageCount"
+                val pageLabel="${pageNumber+1} / ${pageCount}"
                 canvas.drawText(pageLabel,pageWidth-margin-footerPaint.measureText(pageLabel),
                     (pageHeight-margin/2f),footerPaint)
                 pdf.finishPage(page)
@@ -2419,7 +2516,74 @@ class MainActivity : Activity() {
             contentResolver.openOutputStream(uri)?.use { pdf.writeTo(it) }
             toast("PDF exported · $pageCount pages")
         } finally {
+            photo?.recycle()
             pdf.close()
+        }
+    }
+
+    private fun drawPdfGarden(
+        canvas:Canvas,
+        pageWidth:Int,
+        pageHeight:Int,
+        margin:Int,
+        header:Int,
+        footer:Int
+    ) {
+        val foliage=when(gardenStyle) {
+            1 -> Color.rgb(143,116,153)
+            2 -> Color.rgb(120,148,99)
+            3 -> Color.rgb(164,133,98)
+            else -> Color.rgb(91,133,96)
+        }
+        val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color=Color.argb(145,Color.red(foliage),Color.green(foliage),Color.blue(foliage))
+            style=Paint.Style.STROKE
+            strokeWidth=1.35f
+        }
+        for(side in 0..1) {
+            val base=if(side==0) 13f else pageWidth-13f
+            val sign=if(side==0) 1f else -1f
+            val startY=(margin+header+16).toFloat()
+            val endY=(pageHeight-margin-footer-8).toFloat()
+            val vine=Path().apply {
+                moveTo(base,startY)
+                cubicTo(
+                    base+sign*12f,startY+(endY-startY)*.3f,
+                    base-sign*7f,startY+(endY-startY)*.65f,
+                    base+sign*4f,endY
+                )
+            }
+            canvas.drawPath(vine,paint)
+            paint.style=Paint.Style.FILL
+            for(i in 0..9) {
+                val y=startY+24f+i*((endY-startY-48f)/9f)
+                val x=base+sign*(if(i%2==0) 7f else -2f)
+                canvas.save()
+                canvas.rotate(if(i%2==0) sign*32f else -sign*32f,x,y)
+                canvas.drawOval(RectF(x-2.6f,y-7.5f,x+2.6f,y+7.5f),paint)
+                canvas.restore()
+                if(i%3==1) {
+                    val flower=when(gardenStyle) {
+                        1 -> Color.rgb(172,145,187)
+                        2 -> Color.rgb(247,242,221)
+                        3 -> Color.rgb(206,154,119)
+                        else -> Color.rgb(198,181,145)
+                    }
+                    paint.color=flower
+                    for(petal in 0..4) {
+                        val angle=petal*Math.PI*2.0/5.0
+                        canvas.drawCircle(
+                            x+Math.cos(angle).toFloat()*4.5f,
+                            y+Math.sin(angle).toFloat()*4.5f,
+                            2.1f,paint
+                        )
+                    }
+                    paint.color=Color.rgb(214,177,92)
+                    canvas.drawCircle(x,y,1.6f,paint)
+                    paint.color=Color.argb(145,Color.red(foliage),Color.green(foliage),Color.blue(foliage))
+                }
+            }
+            paint.style=Paint.Style.STROKE
         }
     }
 
