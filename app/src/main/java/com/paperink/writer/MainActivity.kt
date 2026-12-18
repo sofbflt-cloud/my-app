@@ -223,7 +223,9 @@ class MainActivity : Activity() {
         editor = CaretEditText(this) {
             // Selection can change through keyboard navigation, paste, accessibility,
             // or programmatic edits; keep the carriage and spotlight in sync for all.
-            if (::stage.isInitialized) stage.post { positionMachineAndEditor() }
+            if (::stage.isInitialized && ::railView.isInitialized && ::paperView.isInitialized) {
+                stage.post { positionMachineAndEditor() }
+            }
         }.apply {
             textSize = fontSize.toFloat()
             typeface = Typeface.create("monospace",Typeface.NORMAL)
@@ -1842,7 +1844,7 @@ class MainActivity : Activity() {
 
     private fun positionMachineAndEditor() {
         if(!::stage.isInitialized || !::railView.isInitialized ||
-            !::editor.isInitialized || stage.height<=0) return
+            !::paperView.isInitialized || !::editor.isInitialized || stage.height<=0) return
         val layout=editor.layout
         val offset=editor.selectionStart.coerceIn(0,editor.length())
         val line=if(layout!=null) layout.getLineForOffset(offset) else 0
