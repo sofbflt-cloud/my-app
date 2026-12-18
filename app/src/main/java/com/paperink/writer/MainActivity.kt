@@ -1528,7 +1528,6 @@ class MainActivity : Activity() {
                 color=darken(overrideInk ?: inkColors[selectedInk],inkDarkness)
                 textSize=30f
                 typeface=Typeface.create("monospace",Typeface.NORMAL)
-                letterSpacing=.012f
             }
             val layout=StaticLayout.Builder.obtain(
                 content,0,content.length,textPaint,pageWidth-margin*2
