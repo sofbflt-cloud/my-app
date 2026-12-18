@@ -18,7 +18,6 @@ class TypewriterSoundEngine(context: Context) {
     private val pool: SoundPool
     private val sounds = mutableMapOf<String, Int>()
     private val ready = mutableSetOf<Int>()
-    private val pending = mutableListOf<Pair<String, Float>>()
     private val root = File(context.cacheDir, "paper-ink-sounds").apply { mkdirs() }
 
     init {
@@ -32,18 +31,7 @@ class TypewriterSoundEngine(context: Context) {
             .build()
 
         pool.setOnLoadCompleteListener { _, sampleId, status ->
-            if (status == 0) {
-                ready.add(sampleId)
-                val iterator = pending.iterator()
-                while (iterator.hasNext()) {
-                    val (name, volume) = iterator.next()
-                    val pendingId = sounds[name]
-                    if (pendingId != null && ready.contains(pendingId)) {
-                        playNow(name, volume)
-                        iterator.remove()
-                    }
-                }
-            }
+            if (status == 0) ready.add(sampleId)
         }
 
         load("soft-key", makeWav("soft-key", 22050, 1740.0, 0.055, 2))
@@ -69,8 +57,9 @@ class TypewriterSoundEngine(context: Context) {
 
     private fun play(name: String, volume: Float) {
         val id = sounds[name] ?: return
+        // Never replay buffered keystrokes after loading: delayed bursts sound
+        // wrong and can mask the user's next input. The next key plays normally.
         if (ready.contains(id)) playNow(name, volume)
-        else pending.add(name to volume)
     }
 
     private fun playNow(name: String, volume: Float) {
@@ -153,7 +142,6 @@ class TypewriterSoundEngine(context: Context) {
     }
 
     fun release() {
-        pending.clear()
         ready.clear()
         sounds.clear()
         pool.release()
