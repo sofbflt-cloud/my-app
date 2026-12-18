@@ -175,6 +175,7 @@ class MainActivity : Activity() {
     private val reqPdfOut = 8104
     private val reqPhotoStamp = 8105
     private val reqRecoveryOut = 8106
+    private val reqDividerRecoveryOut = 8107
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -183,7 +184,7 @@ class MainActivity : Activity() {
         loadAll()
         loadSettings()
         buildScreen()
-        if(File(filesDir,"paper-ink-notes-recovery.json").exists()) {
+        if(notesRecoveryFile().exists()) {
             toast("Some note data was preserved for recovery. Open Studio → Backup & restore.")
         }
         val latest = notes.filter { it.deletedAt == 0L }.maxByOrNull { it.updatedAt }
@@ -810,16 +811,31 @@ class MainActivity : Activity() {
             }
         } catch (_:Exception) {
             runCatching {
-                File(filesDir,"paper-ink-dividers-recovery.json").writeText(dividersRaw)
+                val file=File(filesDir,"paper-ink-dividers-recovery-"+now()+".json")
+                file.writeText(dividersRaw)
+                prefs.edit().putString("dividers_recovery_file",file.name).apply()
             }
         }
     }
 
+    private fun notesRecoveryFile():File {
+        val name=prefs.getString("notes_recovery_file","paper-ink-notes-recovery.json")
+            ?: "paper-ink-notes-recovery.json"
+        return File(filesDir,name)
+    }
+
+    private fun dividersRecoveryFile():File {
+        val name=prefs.getString("dividers_recovery_file","paper-ink-dividers-recovery.json")
+            ?: "paper-ink-dividers-recovery.json"
+        return File(filesDir,name)
+    }
+
     private fun preserveRecoveryCopy(raw:String) {
         runCatching {
-            val file=File(filesDir,"paper-ink-notes-recovery.json")
-            if(!file.exists() || file.length()==0L) file.writeText(raw)
-            prefs.edit().putBoolean("notes_recovery_available",true).apply()
+            val file=File(filesDir,"paper-ink-notes-recovery-"+now()+".json")
+            file.writeText(raw)
+            prefs.edit().putString("notes_recovery_file",file.name)
+                .putBoolean("notes_recovery_available",true).apply()
         }
     }
 
@@ -2299,14 +2315,16 @@ class MainActivity : Activity() {
     }
 
     private fun showBackupMenu() {
-        val recoveryFile=File(filesDir,"paper-ink-notes-recovery.json")
+        val recoveryFile=notesRecoveryFile()
+        val dividerRecovery=dividersRecoveryFile()
         val items=mutableListOf(
             "Export full backup (JSON)",
             "Restore from backup (JSON)",
             "Export this letter as TXT",
             "Print-ready PDF"
         )
-        if(recoveryFile.exists()) items.add("Export preserved recovery data")
+        if(recoveryFile.exists()) items.add("Export preserved note recovery")
+        if(dividerRecovery.exists()) items.add("Export preserved divider recovery")
         AlertDialog.Builder(this).setTitle("Backup & export").setItems(items.toTypedArray()) { _,i ->
             when(i) {
                 0 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -2328,8 +2346,15 @@ class MainActivity : Activity() {
                     startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type="application/json"
-                        putExtra(Intent.EXTRA_TITLE,"paper-ink-recovery.json")
+                        putExtra(Intent.EXTRA_TITLE,"paper-ink-notes-recovery.json")
                     },reqRecoveryOut)
+                }
+                5 -> if(dividerRecovery.exists()) {
+                    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type="application/json"
+                        putExtra(Intent.EXTRA_TITLE,"paper-ink-dividers-recovery.json")
+                    },reqDividerRecoveryOut)
                 }
             }
         }.setNegativeButton("Cancel",null).show()
@@ -2417,7 +2442,7 @@ class MainActivity : Activity() {
                 }
                 reqPdfOut -> exportPdf(uri)
                 reqRecoveryOut -> {
-                    val recovery=File(filesDir,"paper-ink-notes-recovery.json")
+                    val recovery=notesRecoveryFile()
                     if(!recovery.exists()) {
                         toast("No recovery copy is available.")
                     } else {
@@ -2425,6 +2450,17 @@ class MainActivity : Activity() {
                             recovery.inputStream().use { input -> input.copyTo(output) }
                         }
                         toast("Recovery data exported. Keep this file safe.")
+                    }
+                }
+                reqDividerRecoveryOut -> {
+                    val recovery=dividersRecoveryFile()
+                    if(!recovery.exists()) {
+                        toast("No divider recovery copy is available.")
+                    } else {
+                        contentResolver.openOutputStream(uri)?.use { output ->
+                            recovery.inputStream().use { input -> input.copyTo(output) }
+                        }
+                        toast("Divider recovery data exported.")
                     }
                 }
             }
