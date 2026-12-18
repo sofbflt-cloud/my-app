@@ -164,6 +164,8 @@ class MainActivity : Activity() {
     private var paperCurve = 48
     private val saveHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var pendingSave: Runnable? = null
+    private val widgetUpdateHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var widgetUpdateTask: Runnable? = null
     private var keyboardVisible = false
 
     private val reqBackupOut = 8101
@@ -795,8 +797,19 @@ class MainActivity : Activity() {
         }) }
         prefs.edit().putString("notes_json",a.toString())
             .putString("dividers_json",JSONArray(dividers).toString()).apply()
-        runCatching { DeskWidgetProvider.updateAll(this) }
+        scheduleWidgetUpdate()
     }
+
+    private fun scheduleWidgetUpdate(delayMs:Long=850L) {
+        widgetUpdateTask?.let { widgetUpdateHandler.removeCallbacks(it) }
+        val task=Runnable {
+            widgetUpdateTask=null
+            runCatching { DeskWidgetProvider.updateAll(this) }
+        }
+        widgetUpdateTask=task
+        widgetUpdateHandler.postDelayed(task,delayMs)
+    }
+
     private fun loadSettings() {
         selectedPaper=prefs.getInt("paper",0).coerceIn(papers.indices)
         selectedCapsule=prefs.getInt("capsule",0).coerceIn(capsuleColors.indices)
@@ -1000,6 +1013,7 @@ class MainActivity : Activity() {
                         }
                         setOnClickListener {
                             currentDividerFilter = ""
+                            currentFlowerFilter = -1
                             openNote(note)
                             boxDialog?.dismiss()
                         }
@@ -1037,6 +1051,8 @@ class MainActivity : Activity() {
         redrawList = { renderList(search.text.toString()) }
 
         actions.addView(pill("+ New letter") {
+            currentDividerFilter = ""
+            currentFlowerFilter = -1
             createNote()
             boxDialog?.dismiss()
             editor.requestFocus()
@@ -2424,11 +2440,15 @@ class MainActivity : Activity() {
         pendingSave?.let { saveHandler.removeCallbacks(it) }
         pendingSave = null
         activeNote()?.let { it.text=editor.text.toString(); it.updatedAt=now() }
-        persistNotes(); persistSettings(); super.onPause()
+        persistNotes(); persistSettings()
+        scheduleWidgetUpdate(0L)
+        super.onPause()
     }
     override fun onDestroy() {
         pendingSave?.let { saveHandler.removeCallbacks(it) }
         pendingSave = null
+        widgetUpdateTask?.let { widgetUpdateHandler.removeCallbacks(it) }
+        widgetUpdateTask=null
         try { soundEngine?.release() } catch (_:Exception) { }
         soundEngine=null
         super.onDestroy()
