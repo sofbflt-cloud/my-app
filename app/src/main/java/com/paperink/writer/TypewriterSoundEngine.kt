@@ -37,6 +37,8 @@ class TypewriterSoundEngine(context: Context) {
         load("soft-key", makeWav("soft-key", 22050, 1740.0, 0.055, 2))
         load("classic-key", makeWav("classic-key", 22050, 2260.0, 0.072, 4))
         load("heavy-key", makeWav("heavy-key", 22050, 980.0, 0.095, 6))
+        load("space", makeWav("space", 22050, 520.0, 0.075, 3))
+        load("delete", makeWav("delete", 22050, 1320.0, 0.048, 2))
         load("return", makeWav("return", 22050, 640.0, 0.46, 7))
         load("bell", makeBell())
     }
@@ -48,6 +50,19 @@ class TypewriterSoundEngine(context: Context) {
             else -> "heavy-key"
         }
         play(name, volume)
+    }
+
+    fun playSpace(volume:Float=.36f) {
+        play("space",volume)
+    }
+
+    fun playDelete(profile:Int=1) {
+        val volume=when(profile.coerceIn(0,2)) {
+            0 -> .24f
+            1 -> .34f
+            else -> .44f
+        }
+        play("delete",volume)
     }
 
     fun playReturn(profile: Int = 1, bell: Boolean = true) {
